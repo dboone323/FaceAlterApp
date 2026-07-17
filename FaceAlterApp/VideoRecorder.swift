@@ -6,7 +6,7 @@ import CoreVideo
 public actor VideoRecorder {
     private var assetWriter: AVAssetWriter?
     private var writerInput: AVAssetWriterInput?
-    private var inputReceiver: AVAssetWriterInputPixelBufferReceiver?
+    private var pixelBufferAdaptor: AVAssetWriterInputPixelBufferAdaptor?
     private var isRecording = false
     private var startTime: CMTime?
 
@@ -28,30 +28,36 @@ public actor VideoRecorder {
         ]
 
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
+        input.expectsMediaDataInRealTime = true
+
         let pixelBufferAttributes: [String: Any] = [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
             kCVPixelBufferWidthKey as String: width,
             kCVPixelBufferHeightKey as String: height
         ]
 
-        let inputReceiver = writer.inputPixelBufferReceiver(for: input, pixelBufferAttributes: pixelBufferAttributes)
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: pixelBufferAttributes)
 
-        if writer.canAdd(inputReceiver) {
-            writer.add(inputReceiver)
+        if writer.canAdd(input) {
+            writer.add(input)
+        } else {
+            return
         }
 
-        writer.start()
+        if !writer.startWriting() {
+            return
+        }
         writer.startSession(atSourceTime: .zero)
 
         self.assetWriter = writer
         self.writerInput = input
-        self.inputReceiver = inputReceiver
+        self.pixelBufferAdaptor = adaptor
         self.isRecording = true
         self.startTime = nil
     }
 
     public func append(image: CGImage, at time: CMTime) {
-        guard isRecording, let inputReceiver = inputReceiver else { return }
+        guard isRecording, let adaptor = pixelBufferAdaptor, let writerInput = writerInput, writerInput.isReadyForMoreMediaData else { return }
 
         let actualTime: CMTime
         if let start = startTime {
@@ -62,7 +68,7 @@ public actor VideoRecorder {
         }
 
         guard let pixelBuffer = createPixelBuffer(from: image) else { return }
-        inputReceiver.appendImmediately(pixelBuffer, withPresentationTime: actualTime)
+        adaptor.append(pixelBuffer, withPresentationTime: actualTime)
     }
 
     public func stop() async {
@@ -72,7 +78,7 @@ public actor VideoRecorder {
         await writer.finishWriting()
         self.assetWriter = nil
         self.writerInput = nil
-        self.inputReceiver = nil
+        self.pixelBufferAdaptor = nil
     }
 
     private func createPixelBuffer(from image: CGImage) -> CVPixelBuffer? {

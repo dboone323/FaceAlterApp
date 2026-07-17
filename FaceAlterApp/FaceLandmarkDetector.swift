@@ -29,7 +29,7 @@ final class FaceLandmarkDetector: ObservableObject {
             try? handler.perform([request])
         }
 
-        guard let observation = (request.results as? [VNFaceObservation])?.first else {
+        guard let observation = request.results?.first as? VNFaceObservation else {
             Task { @MainActor in
                 self.landmarkPoints = nil
                 self.currentObservation = nil
@@ -43,11 +43,13 @@ final class FaceLandmarkDetector: ObservableObject {
             points = allPoints.normalizedPoints
         }
 
+        let sendableObservation = SendableFaceObservation(observation: observation)
+        let sendableBuffer = SendableSampleBuffer(buffer: sampleBuffer)
         let yaw = ReferencePhotoStore.calculateYaw(observation: observation)
         Task { @MainActor in
-            self.currentObservation = observation
+            self.currentObservation = sendableObservation.observation
             self.landmarkPoints = points
-            self.lastSampleBuffer = sampleBuffer
+            self.lastSampleBuffer = sendableBuffer.buffer
             self.currentYaw = yaw
         }
     }
@@ -56,4 +58,12 @@ final class FaceLandmarkDetector: ObservableObject {
         guard let observation = currentObservation, let sampleBuffer = lastSampleBuffer else { return }
         referencePhotoStore?.update(from: sampleBuffer, observation: observation)
     }
+}
+
+struct SendableFaceObservation: @unchecked Sendable {
+    let observation: VNFaceObservation
+}
+
+struct SendableSampleBuffer: @unchecked Sendable {
+    let buffer: CMSampleBuffer
 }

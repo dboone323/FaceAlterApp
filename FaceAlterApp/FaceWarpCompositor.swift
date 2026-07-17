@@ -102,8 +102,42 @@ enum FaceWarpCompositor {
             baseFaceImage = target
         }
 
+        // Phase 2: Expression & Eye Reenactment - Vertical eye scaling to reflect live eye blinks
+        var adjustedLiveLandmarks = liveLandmarks
+        if let leftEye = landmarkDetector.currentObservation?.landmarks?.leftEye?.normalizedPoints,
+           let rightEye = landmarkDetector.currentObservation?.landmarks?.rightEye?.normalizedPoints,
+           leftEye.count >= 6, rightEye.count >= 6 {
+            
+            // Calculate eye openness ratios
+            let leftEyeHeight = abs(leftEye[1].y - leftEye[5].y + leftEye[2].y - leftEye[4].y) / 2.0
+            let leftEyeWidth = max(0.01, abs(leftEye[0].x - leftEye[3].x))
+            let liveLeftRatio = leftEyeHeight / leftEyeWidth
+            
+            let rightEyeHeight = abs(rightEye[1].y - rightEye[5].y + rightEye[2].y - rightEye[4].y) / 2.0
+            let rightEyeWidth = max(0.01, abs(rightEye[0].x - rightEye[3].x))
+            let liveRightRatio = rightEyeHeight / rightEyeWidth
+            
+            // If live eyes are blinking or significantly narrowed (< 0.25 openness ratio), scale upper/lower points vertically
+            if liveLeftRatio < 0.25 || liveRightRatio < 0.25 {
+                let blinkScale: CGFloat = max(0.1, min(1.0, CGFloat((liveLeftRatio + liveRightRatio) / 0.5)))
+                for i in 0..<adjustedLiveLandmarks.count {
+                    let pt = adjustedLiveLandmarks[i]
+                    // Left eye region check
+                    if pt.x >= leftEye[0].x - 0.05 && pt.x <= leftEye[3].x + 0.05 && abs(pt.y - leftEye[0].y) < 0.08 {
+                        let midY = (leftEye[0].y + leftEye[3].y) / 2.0
+                        adjustedLiveLandmarks[i].y = midY + (pt.y - midY) * blinkScale
+                    }
+                    // Right eye region check
+                    else if pt.x >= rightEye[0].x - 0.05 && pt.x <= rightEye[3].x + 0.05 && abs(pt.y - rightEye[0].y) < 0.08 {
+                        let midY = (rightEye[0].y + rightEye[3].y) / 2.0
+                        adjustedLiveLandmarks[i].y = midY + (pt.y - midY) * blinkScale
+                    }
+                }
+            }
+        }
+
         let input = WarpPipeline.Input(referenceImage: referenceImage.cgImage(forProposedRect: nil, context: nil, hints: nil),
-                                       parameters: .init(sourcePoints: refLandmarks, destinationPoints: liveLandmarks),
+                                       parameters: .init(sourcePoints: refLandmarks, destinationPoints: adjustedLiveLandmarks),
                                        outputSize: baseFaceImage.size)
         guard let warped = await Task.detached(operation: { WarpPipeline.run(input) }).value else {
             return baseFaceImage
