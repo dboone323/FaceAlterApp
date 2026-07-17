@@ -68,6 +68,8 @@ struct WarpScreen: View {
                         }
                         .buttonStyle(.bordered)
                         .padding()
+                        .accessibilityLabel("Back")
+                        .accessibilityHint("Close the warp screen and return to the camera view")
                         Spacer()
                     }
                     Spacer()
@@ -79,6 +81,7 @@ struct WarpScreen: View {
                     Text("Blend Settings")
                         .font(.headline)
                         .padding(.top, 4)
+                        .accessibilityLabel("Blend Settings Panel")
 
                     Picker("Filter", selection: $selectedFilter) {
                         ForEach(FilterType.allCases) { filter in
@@ -86,12 +89,16 @@ struct WarpScreen: View {
                         }
                     }
                     .pickerStyle(.segmented)
+                    .accessibilityLabel("Filter Selection")
+                    .accessibilityHint("Choose the image filter to apply")
 
                     Picker("Blend Mode", selection: $settings.mode) {
                         ForEach(FaceBlendMode.allCases) { mode in
                             Text(mode.rawValue).tag(mode)
                         }
                     }
+                    .accessibilityLabel("Blend Mode Selection")
+                    .accessibilityHint("Choose how to blend the warped face with the background")
 
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
@@ -100,6 +107,9 @@ struct WarpScreen: View {
                             Text(String(format: "%.2f", settings.strength))
                         }
                         Slider(value: $settings.strength, in: 0...1)
+                            .accessibilityLabel("Blend Strength")
+                            .accessibilityValue(String(format: "%.2f", settings.strength))
+                            .accessibilityHint("Adjust the blend strength from 0 to 1")
                     }
 
                     VStack(alignment: .leading, spacing: 4) {
@@ -109,6 +119,9 @@ struct WarpScreen: View {
                             Text(String(format: "%.0f px", settings.edgeFeather))
                         }
                         Slider(value: $settings.edgeFeather, in: 0...50)
+                            .accessibilityLabel("Edge Feather")
+                            .accessibilityValue(String(format: "%.0f pixels", settings.edgeFeather))
+                            .accessibilityHint("Adjust edge feathering from 0 to 50 pixels")
                     }
 
                     VStack(alignment: .leading, spacing: 4) {
@@ -118,6 +131,9 @@ struct WarpScreen: View {
                             Text(String(format: "%+.2f", settings.brightness))
                         }
                         Slider(value: $settings.brightness, in: -0.5...0.5)
+                            .accessibilityLabel("Image Brightness")
+                            .accessibilityValue(String(format: "%+.2f", settings.brightness))
+                            .accessibilityHint("Adjust brightness from -0.5 to 0.5")
                     }
 
                     VStack(alignment: .leading, spacing: 4) {
@@ -127,6 +143,9 @@ struct WarpScreen: View {
                             Text(String(format: "%.2f", settings.contrast))
                         }
                         Slider(value: $settings.contrast, in: 0.5...1.5)
+                            .accessibilityLabel("Image Contrast")
+                            .accessibilityValue(String(format: "%.2f", settings.contrast))
+                            .accessibilityHint("Adjust contrast from 0.5 to 1.5")
                     }
 
                     VStack(alignment: .leading, spacing: 4) {
@@ -136,6 +155,9 @@ struct WarpScreen: View {
                             Text(String(format: "%+.2f", settings.temperature))
                         }
                         Slider(value: $settings.temperature, in: -1...1)
+                            .accessibilityLabel("Color Temperature")
+                            .accessibilityValue(String(format: "%+.2f", settings.temperature))
+                            .accessibilityHint("Adjust color temperature from -1 (cool) to 1 (warm)")
                     }
 
                     Divider()
@@ -149,6 +171,8 @@ struct WarpScreen: View {
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
                     .disabled(blendedImage == nil)
+                    .accessibilityLabel("Capture Still Photo")
+                    .accessibilityHint("Save the current blended face image as a photo")
 
                     Button {
                         toggleVideoRecording()
@@ -164,6 +188,8 @@ struct WarpScreen: View {
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.large)
+                    .accessibilityLabel(isRecordingVideo ? "Stop Video Recording" : "Start Video Recording")
+                    .accessibilityHint(isRecordingVideo ? "Stop recording video of the warped face" : "Start recording video of the warped face")
                 }
                 .padding()
                 .frame(width: 260)

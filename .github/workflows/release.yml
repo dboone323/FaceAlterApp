@@ -1,0 +1,119 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  verify:
+    name: Verify Release Build
+    runs-on: macos-14
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+    
+    - name: Extract version
+      run: |
+        VERSION=${GITHUB_REF#refs/tags/}
+        echo "VERSION=$VERSION" >> $GITHUB_ENV
+        echo "Building release: $VERSION"
+    
+    - name: Select Xcode version
+      run: sudo xcode-select --switch /Applications/Xcode_15.0.app/Contents/Developer || sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer
+    
+    - name: Run tests
+      run: |
+        xcodebuild \
+          -scheme FaceAlterApp \
+          -configuration Debug \
+          -sdk macosx \
+          build-for-testing test 2>&1 | tail -50
+    
+    - name: Build Release
+      run: |
+        xcodebuild \
+          -scheme FaceAlterApp \
+          -configuration Release \
+          -sdk macosx \
+          build 2>&1 | tail -30
+
+  create-release:
+    name: Create Release
+    runs-on: macos-14
+    needs: verify
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+    
+    - name: Extract version info
+      run: |
+        VERSION=${GITHUB_REF#refs/tags/}
+        echo "VERSION=$VERSION" >> $GITHUB_ENV
+        echo "RELEASE_DATE=$(date +'%Y-%m-%d')" >> $GITHUB_ENV
+    
+    - name: Generate release notes
+      run: |
+        cat > release-notes.md << 'EOF'
+        # FaceAlterApp ${{ env.VERSION }}
+        
+        Released: ${{ env.RELEASE_DATE }}
+        
+        ## What's New
+        
+        See [CHANGELOG.md](CHANGELOG.md) for detailed changes.
+        
+        ## Installation
+        
+        ### macOS
+        
+        ```bash
+        git clone https://github.com/dboone323/FaceAlterApp.git
+        cd FaceAlterApp
+        git checkout ${{ env.VERSION }}
+        open FaceAlterApp.xcodeproj
+        ```
+        
+        Then build with Xcode (Cmd+B) or command line:
+        ```bash
+        xcodebuild -scheme FaceAlterApp -configuration Release build
+        ```
+        
+        ## Requirements
+        
+        - macOS 12.0 or later
+        - Xcode 15.0 or later
+        
+        ## Known Issues
+        
+        See [ISSUES.md](ISSUES.md) for known limitations.
+        
+        ## Support
+        
+        For issues or questions, please open a [GitHub Issue](https://github.com/dboone323/FaceAlterApp/issues).
+        EOF
+        cat release-notes.md
+    
+    - name: Create GitHub Release
+      uses: softprops/action-gh-release@v1
+      with:
+        body_path: release-notes.md
+        draft: false
+        prerelease: false
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  notify:
+    name: Notify Release
+    runs-on: ubuntu-latest
+    needs: create-release
+    if: always()
+    
+    steps:
+    - name: Print release info
+      run: |
+        VERSION=${GITHUB_REF#refs/tags/}
+        echo "✅ Release $VERSION published!"
+        echo "Visit: https://github.com/${{ github.repository }}/releases/tag/$VERSION"
