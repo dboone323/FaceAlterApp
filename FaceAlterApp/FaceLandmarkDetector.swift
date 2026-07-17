@@ -27,11 +27,16 @@ final class FaceLandmarkDetector: ObservableObject {
                 return
             }
 
+            var points: [CGPoint] = []
+            if let allPoints = observation.landmarks?.allPoints {
+                for i in 0..<allPoints.pointCount {
+                    points.append(allPoints.point(at: i))
+                }
+            }
+
             Task { @MainActor in
                 self.currentObservation = observation
-                self.landmarkPoints = observation.landmarks?.allPoints?.allPoints.map {
-                    CGPoint(x: CGFloat($0.x), y: CGFloat($0.y))
-                }
+                self.landmarkPoints = points
                 self.lastSampleBuffer = sampleBuffer
             }
         }

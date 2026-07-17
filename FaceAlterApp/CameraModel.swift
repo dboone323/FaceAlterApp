@@ -2,12 +2,11 @@ import AVFoundation
 import CoreImage
 import Vision
 
-@MainActor
 final class CameraModel: NSObject, ObservableObject {
     let session = AVCaptureSession()
     private let sessionQueue = DispatchQueue(label: "FaceAlterApp.camera.session")
     private var hasConfigured = false
-    private weak var landmarkDetector: FaceLandmarkDetector?
+    private nonisolated(unsafe) weak var landmarkDetector: FaceLandmarkDetector?
 
     func start() {
         sessionQueue.async { [weak self] in
