@@ -4,10 +4,12 @@ import CoreImage
 import CoreGraphics
 import Metal
 import simd
+import os.log
 
 final class WarpPipeline: ObservableObject {
     @MainActor @Published private(set) var isProcessing = false
     @MainActor @Published var lastWarpedImage: CIImage?
+    @MainActor @Published var lastError: String?
 
     struct Input: Sendable {
         let referenceImage: CGImage?
@@ -66,10 +68,14 @@ final class WarpPipeline: ObservableObject {
     nonisolated private static let device = MTLCreateSystemDefaultDevice()
     nonisolated private static let commandQueue = device?.makeCommandQueue()
     nonisolated private static let pipelineState: MTLComputePipelineState? = {
-        guard let device = device else { return nil }
+        guard let device = device else {
+            AppLogger.logWarning(AppLogger.warping, message: "Metal device not available")
+            return nil
+        }
         guard let library = try? device.makeLibrary(source: shaderSource, options: nil),
               let function = library.makeFunction(name: "tps_warp_kernel"),
               let pipeline = try? device.makeComputePipelineState(function: function) else {
+            AppLogger.logError(AppLogger.warping, category: "pipelineInitialization", message: "Failed to create Metal compute pipeline")
             return nil
         }
         return pipeline
@@ -85,7 +91,10 @@ final class WarpPipeline: ObservableObject {
             mipmapped: false
         )
         descriptor.usage = [.shaderRead]
-        guard let texture = device.makeTexture(descriptor: descriptor) else { return nil }
+        guard let texture = device.makeTexture(descriptor: descriptor) else {
+            AppLogger.logWarning(AppLogger.warping, message: "Failed to create Metal texture from image")
+            return nil
+        }
         
         let colorSpace = CGColorSpaceCreateDeviceRGB()
         guard let context = CGContext(
@@ -96,7 +105,10 @@ final class WarpPipeline: ObservableObject {
             bytesPerRow: width * 4,
             space: colorSpace,
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ) else { return nil }
+        ) else {
+            AppLogger.logWarning(AppLogger.warping, message: "Failed to create CGContext for texture")
+            return nil
+        }
         
         context.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
         if let data = context.data {
@@ -111,7 +123,10 @@ final class WarpPipeline: ObservableObject {
     }
 
     nonisolated static func run(_ input: Input) -> Output? {
-        guard let referenceImage = input.referenceImage else { return nil }
+        guard let referenceImage = input.referenceImage else {
+            AppLogger.logWarning(AppLogger.warping, message: "No reference image provided")
+            return nil
+        }
         
         let refWidth = CGFloat(referenceImage.width)
         let refHeight = CGFloat(referenceImage.height)
@@ -127,16 +142,19 @@ final class WarpPipeline: ObservableObject {
         }
         
         guard let coefficients = try? TPSWarp.computeCoefficients(from: srcPixels, to: destPixels) else {
+            AppLogger.logError(AppLogger.warping, category: "warpComputation", message: "Failed to compute TPS coefficients")
             return Output(image: referenceImage)
         }
         
         guard let device = device,
               let commandQueue = commandQueue,
               let pipelineState = pipelineState else {
+            AppLogger.logError(AppLogger.warping, category: "metalSetup", message: "Metal device or pipeline not available")
             return Output(image: referenceImage)
         }
         
         guard let refTexture = createTexture(from: referenceImage, device: device) else {
+            AppLogger.logError(AppLogger.warping, category: "textureCreation", message: "Failed to create reference texture")
             return Output(image: referenceImage)
         }
         
@@ -151,6 +169,7 @@ final class WarpPipeline: ObservableObject {
         )
         outDescriptor.usage = [.shaderWrite, .shaderRead]
         guard let outTexture = device.makeTexture(descriptor: outDescriptor) else {
+            AppLogger.logError(AppLogger.warping, category: "outputTextureCreation", message: "Failed to create output texture")
             return Output(image: referenceImage)
         }
         
@@ -168,6 +187,7 @@ final class WarpPipeline: ObservableObject {
             length: mtlControlPoints.count * MemoryLayout<SIMD2<Float>>.stride,
             options: .storageModeShared
         ) else {
+            AppLogger.logError(AppLogger.warping, category: "bufferCreation", message: "Failed to create control points buffer")
             return Output(image: referenceImage)
         }
         
@@ -176,6 +196,7 @@ final class WarpPipeline: ObservableObject {
             length: mtlCoefficients.count * MemoryLayout<SIMD2<Float>>.stride,
             options: .storageModeShared
         ) else {
+            AppLogger.logError(AppLogger.warping, category: "bufferCreation", message: "Failed to create coefficients buffer")
             return Output(image: referenceImage)
         }
         
@@ -183,6 +204,7 @@ final class WarpPipeline: ObservableObject {
         
         guard let commandBuffer = commandQueue.makeCommandBuffer(),
               let computeEncoder = commandBuffer.makeComputeCommandEncoder() else {
+            AppLogger.logError(AppLogger.warping, category: "commandEncoding", message: "Failed to create command buffer or compute encoder")
             return Output(image: referenceImage)
         }
         
@@ -228,9 +250,11 @@ final class WarpPipeline: ObservableObject {
                   shouldInterpolate: true,
                   intent: .defaultIntent
               ) else {
+            AppLogger.logError(AppLogger.warping, category: "imageConstruction", message: "Failed to construct warped CGImage")
             return Output(image: referenceImage)
         }
         
+        AppLogger.warping.debug("Warp computation succeeded")
         return Output(image: warpedCGImage)
     }
 
@@ -259,6 +283,7 @@ final class WarpPipeline: ObservableObject {
             space: colorSpace,
             bitmapInfo: bitmapInfo.rawValue
         ) else {
+            AppLogger.logWarning(AppLogger.warping, message: "Failed to create CGContext for placeholder")
             return CIImage(color: .white).cropped(to: CGRect(origin: .zero, size: size))
         }
 
@@ -266,6 +291,7 @@ final class WarpPipeline: ObservableObject {
         context.fill(CGRect(origin: .zero, size: size))
 
         guard let cgImage = context.makeImage() else {
+            AppLogger.logWarning(AppLogger.warping, message: "Failed to create CGImage for placeholder")
             return CIImage(color: .white).cropped(to: CGRect(origin: .zero, size: size))
         }
         return CIImage(cgImage: cgImage)

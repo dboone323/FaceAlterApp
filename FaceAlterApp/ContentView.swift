@@ -1,12 +1,15 @@
 import SwiftUI
 import UniformTypeIdentifiers
 import Vision
+import os.log
 
 struct ContentView: View {
     @StateObject private var cameraModel = CameraModel()
     @StateObject private var referencePhotoStore = ReferencePhotoStore()
     @StateObject private var landmarkDetector = FaceLandmarkDetector()
     @State private var showWarpScreen = false
+    @State private var errorAlert: (title: String, message: String)? = nil
+    @State private var showErrorAlert = false
 
     var body: some View {
         ZStack {
@@ -64,6 +67,8 @@ struct ContentView: View {
                         }
                         .buttonStyle(.borderedProminent)
                         .disabled(landmarkDetector.currentObservation == nil)
+                        .accessibilityLabel("Take Reference Photo")
+                        .accessibilityHint("Captures a reference photo from the camera feed for facial landmark tracking")
 
                         Button {
                             choosePhoto()
@@ -71,6 +76,8 @@ struct ContentView: View {
                             Label("Choose Photo...", systemImage: "photo.on.rectangle")
                         }
                         .buttonStyle(.bordered)
+                        .accessibilityLabel("Choose Photo")
+                        .accessibilityHint("Select a photo from disk to process for face warping")
 
                         Button {
                             showWarpScreen = true
@@ -79,6 +86,8 @@ struct ContentView: View {
                         }
                         .buttonStyle(.borderedProminent)
                         .disabled(referencePhotoStore.references.isEmpty)
+                        .accessibilityLabel("Start Warp")
+                        .accessibilityHint("Apply face warping transformation to the camera feed")
                     }
                     .padding()
                 }
@@ -89,6 +98,16 @@ struct ContentView: View {
                     .edgesIgnoringSafeArea(.all)
                     .allowsHitTesting(false)
             }
+        }
+        .alert(isPresented: $showErrorAlert) {
+            if let error = errorAlert {
+                return Alert(
+                    title: Text(error.title),
+                    message: Text(error.message),
+                    dismissButton: .default(Text("OK"))
+                )
+            }
+            return Alert(title: Text("Error"), message: Text("Unknown error"))
         }
         .task {
             cameraModel.setLandmarkDetector(landmarkDetector)
@@ -117,8 +136,17 @@ struct ContentView: View {
     }
 
     private func processSelectedPhoto(at url: URL) {
-        guard let nsImage = NSImage(contentsOf: url),
-              let cgImage = nsImage.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+        guard let nsImage = NSImage(contentsOf: url) else {
+            AppLogger.logError(AppLogger.photoProcessing, category: "loadImage", message: "Failed to load image from \(url.path)")
+            errorAlert = (title: "Load Error", message: "Could not load image from file")
+            showErrorAlert = true
+            return
+        }
+        
+        guard let cgImage = nsImage.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+            AppLogger.logError(AppLogger.photoProcessing, category: "convertImage", message: "Failed to convert NSImage to CGImage from \(url.path)")
+            errorAlert = (title: "Format Error", message: "Could not convert image format")
+            showErrorAlert = true
             return
         }
 
@@ -130,7 +158,16 @@ struct ContentView: View {
 
     nonisolated private func detectLandmarks(in cgImage: CGImage, referencePhotoStore: ReferencePhotoStore) {
         let request = VNDetectFaceLandmarksRequest { request, error in
+            if let error = error {
+                AppLogger.logError(AppLogger.photoProcessing, category: "landmarkDetection", message: "Face landmark detection failed", error: error)
+                Task { @MainActor in
+                    referencePhotoStore.updateFallback(from: cgImage)
+                }
+                return
+            }
+            
             guard let observation = (request.results as? [VNFaceObservation])?.first else {
+                AppLogger.logWarning(AppLogger.photoProcessing, message: "No face detected in image, using fallback")
                 Task { @MainActor in
                     referencePhotoStore.updateFallback(from: cgImage)
                 }
@@ -143,6 +180,11 @@ struct ContentView: View {
         }
 
         let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
-        try? handler.perform([request])
+        do {
+            try handler.perform([request])
+            AppLogger.photoProcessing.debug("Landmark detection request performed")
+        } catch {
+            AppLogger.logError(AppLogger.photoProcessing, category: "requestExecution", message: "Failed to execute landmark detection request", error: error)
+        }
     }
 }

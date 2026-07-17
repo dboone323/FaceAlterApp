@@ -2,6 +2,7 @@ import AVFoundation
 import CoreGraphics
 import Foundation
 import CoreVideo
+import os.log
 
 public actor VideoRecorder {
     private var assetWriter: AVAssetWriter?
@@ -13,10 +14,21 @@ public actor VideoRecorder {
     public init() {}
 
     public func start(outputURL: URL, size: CGSize) {
-        guard !isRecording else { return }
+        guard !isRecording else {
+            AppLogger.logWarning(AppLogger.recording, message: "Recording already in progress")
+            return
+        }
 
-        try? FileManager.default.removeItem(at: outputURL)
-        guard let writer = try? AVAssetWriter(outputURL: outputURL, fileType: .mp4) else { return }
+        do {
+            try FileManager.default.removeItem(at: outputURL)
+        } catch {
+            AppLogger.logWarning(AppLogger.recording, message: "Could not remove existing file at \(outputURL.path)")
+        }
+        
+        guard let writer = try? AVAssetWriter(outputURL: outputURL, fileType: .mp4) else {
+            AppLogger.logError(AppLogger.recording, category: "initialization", message: "Failed to create AVAssetWriter at \(outputURL.path)")
+            return
+        }
 
         let width = Int(size.width) & ~1
         let height = Int(size.height) & ~1
@@ -40,11 +52,14 @@ public actor VideoRecorder {
 
         if writer.canAdd(input) {
             writer.add(input)
+            AppLogger.recording.debug("Video input added to writer")
         } else {
+            AppLogger.logError(AppLogger.recording, category: "inputConfiguration", message: "Cannot add video input to writer")
             return
         }
 
         if !writer.startWriting() {
+            AppLogger.logError(AppLogger.recording, category: "writerInitialization", message: "Failed to start writing: \(writer.error?.localizedDescription ?? "unknown error")")
             return
         }
         writer.startSession(atSourceTime: .zero)
@@ -54,6 +69,7 @@ public actor VideoRecorder {
         self.pixelBufferAdaptor = adaptor
         self.isRecording = true
         self.startTime = nil
+        AppLogger.recording.debug("Video recording started")
     }
 
     public func append(image: CGImage, at time: CMTime) {
@@ -67,7 +83,10 @@ public actor VideoRecorder {
             actualTime = .zero
         }
 
-        guard let pixelBuffer = createPixelBuffer(from: image) else { return }
+        guard let pixelBuffer = createPixelBuffer(from: image) else {
+            AppLogger.logWarning(AppLogger.recording, message: "Failed to create pixel buffer for frame")
+            return
+        }
         adaptor.append(pixelBuffer, withPresentationTime: actualTime)
     }
 
@@ -76,6 +95,11 @@ public actor VideoRecorder {
         isRecording = false
         writerInput?.markAsFinished()
         await writer.finishWriting()
+        if let error = writer.error {
+            AppLogger.logError(AppLogger.recording, category: "finalization", message: "Error finishing write session", error: error)
+        } else {
+            AppLogger.recording.debug("Video recording finished successfully")
+        }
         self.assetWriter = nil
         self.writerInput = nil
         self.pixelBufferAdaptor = nil
@@ -86,7 +110,10 @@ public actor VideoRecorder {
         let height = image.height
         var pixelBuffer: CVPixelBuffer?
         let status = CVPixelBufferCreate(kCFAllocatorDefault, width, height, kCVPixelFormatType_32BGRA, nil, &pixelBuffer)
-        guard status == kCVReturnSuccess, let buffer = pixelBuffer else { return nil }
+        guard status == kCVReturnSuccess, let buffer = pixelBuffer else {
+            AppLogger.logWarning(AppLogger.recording, message: "CVPixelBufferCreate failed with status \(status)")
+            return nil
+        }
 
         CVPixelBufferLockBaseAddress(buffer, CVPixelBufferLockFlags(rawValue: 0))
         let data = CVPixelBufferGetBaseAddress(buffer)
@@ -99,6 +126,12 @@ public actor VideoRecorder {
             space: CGColorSpaceCreateDeviceRGB(),
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
         )
+        guard context != nil else {
+            CVPixelBufferUnlockBaseAddress(buffer, CVPixelBufferLockFlags(rawValue: 0))
+            AppLogger.logWarning(AppLogger.recording, message: "Failed to create CGContext for pixel buffer")
+            return nil
+        }
+        
         context?.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
         CVPixelBufferUnlockBaseAddress(buffer, CVPixelBufferLockFlags(rawValue: 0))
 

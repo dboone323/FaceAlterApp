@@ -120,7 +120,10 @@ public struct TPSWarp {
                 }
             }
             
-            if maxVal < 1e-9 { return nil } // Singular matrix
+            if maxVal < 1e-9 {
+                AppLogger.logWarning(AppLogger.warping, message: "Singular matrix detected during TPS solve at iteration \(i): pivot = \(maxVal)")
+                return nil
+            }
             
             // Swap rows
             if maxRow != i {
