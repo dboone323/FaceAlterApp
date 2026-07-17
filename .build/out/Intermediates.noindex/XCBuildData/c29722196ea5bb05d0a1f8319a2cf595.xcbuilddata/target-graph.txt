@@ -1,6 +1,0 @@
-Target dependency graph (3 targets)
-Target 'AllExcludingTests' in project 'Aggregate'
-➜ Explicit dependency on target 'face-cli-product' in project 'FaceAlterApp'
-➜ Explicit dependency on target 'FaceAlterApp' in project 'FaceAlterApp'
-Target 'FaceAlterApp' in project 'FaceAlterApp' (no dependencies)
-Target 'face-cli-product' in project 'FaceAlterApp' (no dependencies)

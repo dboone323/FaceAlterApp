@@ -1,4 +1,0 @@
-module FaceAlterApp {
-header "FaceAlterApp-Swift.h"
-export *
-}
