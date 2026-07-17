@@ -9,9 +9,11 @@ final class CameraModel: NSObject, ObservableObject {
     private nonisolated(unsafe) weak var landmarkDetector: FaceLandmarkDetector?
 
     func start() {
-        sessionQueue.async { [weak self] in
-            self?.configureSession()
-            self?.session.startRunning()
+        let queue = sessionQueue
+        queue.async { [weak self] in
+            guard let self else { return }
+            self.configureSession()
+            self.session.startRunning()
         }
     }
 
@@ -26,7 +28,7 @@ final class CameraModel: NSObject, ObservableObject {
         session.beginConfiguration()
         session.sessionPreset = .high
 
-        guard let videoDevice = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .front),
+        guard let videoDevice = AVCaptureDevice.default(for: .video),
               let videoInput = try? AVCaptureDeviceInput(device: videoDevice),
               session.canAddInput(videoInput) else {
             session.commitConfiguration()

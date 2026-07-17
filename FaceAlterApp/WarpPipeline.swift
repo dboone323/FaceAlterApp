@@ -2,11 +2,12 @@ import SwiftUI
 import AVFoundation
 import CoreImage
 import CoreGraphics
+import Metal
+import simd
 
-@MainActor
 final class WarpPipeline: ObservableObject {
-    @Published private(set) var isProcessing = false
-    @Published var lastWarpedImage: CIImage?
+    @MainActor @Published private(set) var isProcessing = false
+    @MainActor @Published var lastWarpedImage: CIImage?
 
     struct Input: Sendable {
         let referenceImage: CGImage?
@@ -18,13 +19,103 @@ final class WarpPipeline: ObservableObject {
         let image: CGImage
     }
 
+    private static let shaderSource = """
+    #include <metal_stdlib>
+    using namespace metal;
+
+    kernel void tps_warp_kernel(
+        texture2d<float, access::sample> refTexture [[texture(0)]],
+        texture2d<float, access::write> outTexture [[texture(1)]],
+        device const float2* controlPoints [[buffer(0)]],
+        device const float2* coefficients [[buffer(1)]],
+        constant int& numControlPoints [[buffer(2)]],
+        uint2 gid [[thread_position_in_grid]]
+    ) {
+        if (gid.x >= outTexture.get_width() || gid.y >= outTexture.get_height()) {
+            return;
+        }
+
+        float2 p = float2(gid.x, gid.y);
+        float2 sum = float2(0.0);
+        
+        for (int i = 0; i < numControlPoints; i++) {
+            float r = distance(p, controlPoints[i]);
+            float u_val = 0.0;
+            if (r > 0.0) {
+                u_val = r * r * log(r);
+            }
+            sum += coefficients[i] * u_val;
+        }
+        
+        float2 a1 = coefficients[numControlPoints];
+        float2 a2 = coefficients[numControlPoints + 1];
+        float2 a3 = coefficients[numControlPoints + 2];
+        
+        float2 srcPoint = sum + a1 + a2 * p.x + a3 * p.y;
+        
+        float2 refSize = float2(refTexture.get_width(), refTexture.get_height());
+        float2 sampledCoord = float2(srcPoint.x, refSize.y - srcPoint.y) / refSize;
+        
+        constexpr sampler s(filter::linear, address::clamp_to_zero);
+        float4 color = refTexture.sample(s, sampledCoord);
+        
+        outTexture.write(color, gid);
+    }
+    """
+
+    nonisolated private static let device = MTLCreateSystemDefaultDevice()
+    nonisolated private static let commandQueue = device?.makeCommandQueue()
+    nonisolated private static let pipelineState: MTLComputePipelineState? = {
+        guard let device = device else { return nil }
+        guard let library = try? device.makeLibrary(source: shaderSource, options: nil),
+              let function = library.makeFunction(name: "tps_warp_kernel"),
+              let pipeline = try? device.makeComputePipelineState(function: function) else {
+            return nil
+        }
+        return pipeline
+    }()
+
+    nonisolated private static func createTexture(from cgImage: CGImage, device: MTLDevice) -> MTLTexture? {
+        let width = cgImage.width
+        let height = cgImage.height
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: .rgba8Unorm,
+            width: width,
+            height: height,
+            mipmapped: false
+        )
+        descriptor.usage = [.shaderRead]
+        guard let texture = device.makeTexture(descriptor: descriptor) else { return nil }
+        
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        guard let context = CGContext(
+            data: nil,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: width * 4,
+            space: colorSpace,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return nil }
+        
+        context.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
+        if let data = context.data {
+            texture.replace(
+                region: MTLRegionMake2D(0, 0, width, height),
+                mipmapLevel: 0,
+                withBytes: data,
+                bytesPerRow: width * 4
+            )
+        }
+        return texture
+    }
+
     nonisolated static func run(_ input: Input) -> Output? {
         guard let referenceImage = input.referenceImage else { return nil }
         
         let refWidth = CGFloat(referenceImage.width)
         let refHeight = CGFloat(referenceImage.height)
         
-        // Scale landmarks from normalized coordinates to pixel coordinates
         let srcPixels = input.parameters.sourcePoints.map {
             CGPoint(x: $0.x * refWidth, y: $0.y * refHeight)
         }
@@ -35,76 +126,107 @@ final class WarpPipeline: ObservableObject {
             CGPoint(x: $0.x * destWidth, y: $0.y * destHeight)
         }
         
-        // Compute TPS warping coefficients
         guard let coefficients = try? TPSWarp.computeCoefficients(from: srcPixels, to: destPixels) else {
             return Output(image: referenceImage)
         }
         
-        // Get raw reference image bytes
-        guard let provider = referenceImage.dataProvider,
-              let refData = provider.data,
-              let refBytes = CFDataGetBytePtr(refData) else {
+        guard let device = device,
+              let commandQueue = commandQueue,
+              let pipelineState = pipelineState else {
             return Output(image: referenceImage)
         }
         
-        let bytesPerPixel = referenceImage.bitsPerPixel / 8
-        let bytesPerRow = referenceImage.bytesPerRow
-        let refWidthInt = Int(refWidth)
-        let refHeightInt = Int(refHeight)
+        guard let refTexture = createTexture(from: referenceImage, device: device) else {
+            return Output(image: referenceImage)
+        }
         
         let destWidthInt = Int(destWidth)
         let destHeightInt = Int(destHeight)
         
-        // Allocate target pixel buffer
-        var destBytes = [UInt8](repeating: 0, count: destWidthInt * destHeightInt * 4)
-        
-        // Warping pixel loop (backward mapping)
-        for y in 0..<destHeightInt {
-            for x in 0..<destWidthInt {
-                // Map top-left (x, y) to bottom-left (tx, ty) for evaluation
-                let tx = CGFloat(x)
-                let ty = destHeight - CGFloat(y)
-                
-                let srcPoint = TPSWarp.evaluate(at: CGPoint(x: tx, y: ty), coefficients: coefficients)
-                
-                // Map bottom-left source (su, sv) to top-left image coordinate (su, refHeight - sv)
-                let su = Double(srcPoint.x)
-                let sv = Double(refHeight - srcPoint.y)
-                
-                let (r, g, b, a) = sampleBilinear(
-                    bytes: refBytes,
-                    x: su,
-                    y: sv,
-                    width: refWidthInt,
-                    height: refHeightInt,
-                    bytesPerRow: bytesPerRow,
-                    bytesPerPixel: bytesPerPixel
-                )
-                
-                let destIndex = (y * destWidthInt + x) * 4
-                destBytes[destIndex] = r
-                destBytes[destIndex + 1] = g
-                destBytes[destIndex + 2] = b
-                destBytes[destIndex + 3] = a
-            }
+        let outDescriptor = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: .rgba8Unorm,
+            width: destWidthInt,
+            height: destHeightInt,
+            mipmapped: false
+        )
+        outDescriptor.usage = [.shaderWrite, .shaderRead]
+        guard let outTexture = device.makeTexture(descriptor: outDescriptor) else {
+            return Output(image: referenceImage)
         }
         
-        let colorSpace = CGColorSpaceCreateDeviceRGB()
-        let bitmapInfo = CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue)
+        let mtlControlPoints = destPixels.map { SIMD2<Float>(Float($0.x), Float($0.y)) }
+        var mtlCoefficients = [SIMD2<Float>]()
+        for i in 0..<coefficients.controlPoints.count {
+            mtlCoefficients.append(SIMD2<Float>(Float(coefficients.wX[i]), Float(coefficients.wY[i])))
+        }
+        mtlCoefficients.append(SIMD2<Float>(Float(coefficients.aX[0]), Float(coefficients.aY[0])))
+        mtlCoefficients.append(SIMD2<Float>(Float(coefficients.aX[1]), Float(coefficients.aY[1])))
+        mtlCoefficients.append(SIMD2<Float>(Float(coefficients.aX[2]), Float(coefficients.aY[2])))
         
-        guard let destDataProvider = CGDataProvider(data: Data(destBytes) as CFData),
+        guard let controlPointsBuffer = device.makeBuffer(
+            bytes: mtlControlPoints,
+            length: mtlControlPoints.count * MemoryLayout<SIMD2<Float>>.stride,
+            options: .storageModeShared
+        ) else {
+            return Output(image: referenceImage)
+        }
+        
+        guard let coefficientsBuffer = device.makeBuffer(
+            bytes: mtlCoefficients,
+            length: mtlCoefficients.count * MemoryLayout<SIMD2<Float>>.stride,
+            options: .storageModeShared
+        ) else {
+            return Output(image: referenceImage)
+        }
+        
+        var numPoints = Int32(mtlControlPoints.count)
+        
+        guard let commandBuffer = commandQueue.makeCommandBuffer(),
+              let computeEncoder = commandBuffer.makeComputeCommandEncoder() else {
+            return Output(image: referenceImage)
+        }
+        
+        computeEncoder.setComputePipelineState(pipelineState)
+        computeEncoder.setTexture(refTexture, index: 0)
+        computeEncoder.setTexture(outTexture, index: 1)
+        computeEncoder.setBuffer(controlPointsBuffer, offset: 0, index: 0)
+        computeEncoder.setBuffer(coefficientsBuffer, offset: 0, index: 1)
+        computeEncoder.setBytes(&numPoints, length: MemoryLayout<Int32>.size, index: 2)
+        
+        let w = pipelineState.threadExecutionWidth
+        let h = pipelineState.maxTotalThreadsPerThreadgroup / w
+        let threadsPerThreadgroup = MTLSizeMake(w, h, 1)
+        let threadsPerGrid = MTLSizeMake(destWidthInt, destHeightInt, 1)
+        
+        computeEncoder.dispatchThreads(threadsPerGrid, threadsPerThreadgroup: threadsPerThreadgroup)
+        computeEncoder.endEncoding()
+        
+        commandBuffer.commit()
+        commandBuffer.waitUntilCompleted()
+        
+        var outputBytes = [UInt8](repeating: 0, count: destWidthInt * destHeightInt * 4)
+        outTexture.getBytes(
+            &outputBytes,
+            bytesPerRow: destWidthInt * 4,
+            from: MTLRegionMake2D(0, 0, destWidthInt, destHeightInt),
+            mipmapLevel: 0
+        )
+        
+        let outColorSpace = CGColorSpaceCreateDeviceRGB()
+        let outBitmapInfo = CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue)
+        guard let outDataProvider = CGDataProvider(data: Data(outputBytes) as CFData),
               let warpedCGImage = CGImage(
-                width: destWidthInt,
-                height: destHeightInt,
-                bitsPerComponent: 8,
-                bitsPerPixel: 32,
-                bytesPerRow: destWidthInt * 4,
-                space: colorSpace,
-                bitmapInfo: bitmapInfo,
-                provider: destDataProvider,
-                decode: nil,
-                shouldInterpolate: true,
-                intent: .defaultIntent
+                  width: destWidthInt,
+                  height: destHeightInt,
+                  bitsPerComponent: 8,
+                  bitsPerPixel: 32,
+                  bytesPerRow: destWidthInt * 4,
+                  space: outColorSpace,
+                  bitmapInfo: outBitmapInfo,
+                  provider: outDataProvider,
+                  decode: nil,
+                  shouldInterpolate: true,
+                  intent: .defaultIntent
               ) else {
             return Output(image: referenceImage)
         }
@@ -112,51 +234,9 @@ final class WarpPipeline: ObservableObject {
         return Output(image: warpedCGImage)
     }
 
-    nonisolated private static func sampleBilinear(
-        bytes: UnsafePointer<UInt8>,
-        x: Double,
-        y: Double,
-        width: Int,
-        height: Int,
-        bytesPerRow: Int,
-        bytesPerPixel: Int
-    ) -> (UInt8, UInt8, UInt8, UInt8) {
-        let x0 = Int(floor(x))
-        let y0 = Int(floor(y))
-        let x1 = max(0, min(x0 + 1, width - 1))
-        let y1 = max(0, min(y0 + 1, height - 1))
-        let rx0 = max(0, min(x0, width - 1))
-        let ry0 = max(0, min(y0, height - 1))
-        
-        let dx = x - Double(x0)
-        let dy = y - Double(y0)
-        
-        func getPixel(_ px: Int, _ py: Int) -> (Double, Double, Double, Double) {
-            let idx = py * bytesPerRow + px * bytesPerPixel
-            return (Double(bytes[idx]), Double(bytes[idx + 1]), Double(bytes[idx + 2]), Double(bytes[idx + 3]))
-        }
-        
-        let p00 = getPixel(rx0, ry0)
-        let p10 = getPixel(x1, ry0)
-        let p01 = getPixel(rx0, y1)
-        let p11 = getPixel(x1, y1)
-        
-        let r = p00.0 * (1.0 - dx) * (1.0 - dy) + p10.0 * dx * (1.0 - dy) + p01.0 * (1.0 - dx) * dy + p11.0 * dx * dy
-        let g = p00.1 * (1.0 - dx) * (1.0 - dy) + p10.1 * dx * (1.0 - dy) + p01.1 * (1.0 - dx) * dy + p11.1 * dx * dy
-        let b = p00.2 * (1.0 - dx) * (1.0 - dy) + p10.2 * dx * (1.0 - dy) + p01.2 * (1.0 - dx) * dy + p11.2 * dx * dy
-        let a = p00.3 * (1.0 - dx) * (1.0 - dy) + p10.3 * dx * (1.0 - dy) + p01.3 * (1.0 - dx) * dy + p11.3 * dx * dy
-        
-        return (
-            UInt8(max(0.0, min(255.0, r))),
-            UInt8(max(0.0, min(255.0, g))),
-            UInt8(max(0.0, min(255.0, b))),
-            UInt8(max(0.0, min(255.0, a)))
-        )
-    }
+    @MainActor private let context = CIContext()
 
-    private let context = CIContext()
-
-    func run() async {
+    @MainActor func run() async {
         guard !isProcessing else { return }
         isProcessing = true
         defer { isProcessing = false }
@@ -166,7 +246,7 @@ final class WarpPipeline: ObservableObject {
         lastWarpedImage = placeholderWarp()
     }
 
-    private func placeholderWarp() -> CIImage {
+    @MainActor private func placeholderWarp() -> CIImage {
         let size = CGSize(width: 640, height: 480)
         let colorSpace = CGColorSpaceCreateDeviceRGB()
         let bitmapInfo = CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue)
