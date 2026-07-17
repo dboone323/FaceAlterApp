@@ -1,0 +1,12 @@
+# Xcode / build artifacts
+build.log
+DerivedData/
+*.xcworkspace
+xcuserdata/
+
+# SPM / toolchains
+.build/
+.swiftpm/
+
+# System
+.DS_Store
