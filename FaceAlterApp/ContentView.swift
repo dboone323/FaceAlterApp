@@ -2,12 +2,15 @@ import SwiftUI
 import UniformTypeIdentifiers
 import Vision
 import os.log
+import CoreMedia
+import AVFoundation
 
 struct ContentView: View {
     @StateObject private var cameraModel = CameraModel()
     @StateObject private var referencePhotoStore = ReferencePhotoStore()
     @StateObject private var landmarkDetector = FaceLandmarkDetector()
     @State private var showWarpScreen = false
+    @State private var selectedStyle: FilterType = .none
     @State private var errorAlert: (title: String, message: String)? = nil
     @State private var showErrorAlert = false
 
@@ -15,6 +18,12 @@ struct ContentView: View {
         ZStack {
             CameraView(session: cameraModel.session)
                 .edgesIgnoringSafeArea(.all)
+
+            if let points = landmarkDetector.landmarkPoints {
+                LandmarkOverlay(points: points)
+                    .edgesIgnoringSafeArea(.all)
+                    .allowsHitTesting(false)
+            }
 
             if showWarpScreen {
                 WarpScreen(
@@ -42,7 +51,7 @@ struct ContentView: View {
                                                 RoundedRectangle(cornerRadius: 8)
                                                     .stroke(ref.image == referencePhotoStore.image ? Color.blue : Color.white.opacity(0.3), lineWidth: 2)
                                             )
-                                        
+
                                         Text(String(format: "Yaw: %.2f", ref.yaw))
                                             .font(.system(size: 10, weight: .semibold))
                                             .foregroundColor(.white)
@@ -59,44 +68,71 @@ struct ContentView: View {
                         .padding(.bottom, 8)
                     }
 
-                    HStack {
-                        Button {
-                            landmarkDetector.takeReferencePhoto()
-                        } label: {
-                            Label("Take Reference", systemImage: "person.crop.circle")
+                    VStack(spacing: 12) {
+                        Picker("Style", selection: $selectedStyle) {
+                            ForEach(FilterType.allCases) { filter in
+                                Text(filter.displayName).tag(filter)
+                            }
                         }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(landmarkDetector.currentObservation == nil)
-                        .accessibilityLabel("Take Reference Photo")
-                        .accessibilityHint("Captures a reference photo from the camera feed for facial landmark tracking")
+                        .pickerStyle(.segmented)
+
+                        HStack {
+                            Button {
+                                landmarkDetector.takeReferencePhoto()
+                            } label: {
+                                Label("Take Reference", systemImage: "person.crop.circle")
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(landmarkDetector.currentObservation == nil)
+                            .accessibilityLabel("Take Reference Photo")
+                            .accessibilityHint("Captures a reference photo from the camera feed for facial landmark tracking")
+
+                            Button {
+                                choosePhoto()
+                            } label: {
+                                Label("Choose Photo...", systemImage: "photo.on.rectangle")
+                            }
+                            .buttonStyle(.bordered)
+                            .accessibilityLabel("Choose Photo")
+                            .accessibilityHint("Select a photo from disk to process for face warping")
+
+                            Button {
+                                showWarpScreen = true
+                            } label: {
+                                Label("Warp", systemImage: "wand.and.stars")
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(referencePhotoStore.references.isEmpty)
+                            .accessibilityLabel("Start Warp")
+                            .accessibilityHint("Apply face warping transformation to the camera feed")
+                        }
 
                         Button {
-                            choosePhoto()
+                            toggleVideoRecording()
                         } label: {
-                            Label("Choose Photo...", systemImage: "photo.on.rectangle")
-                        }
-                        .buttonStyle(.bordered)
-                        .accessibilityLabel("Choose Photo")
-                        .accessibilityHint("Select a photo from disk to process for face warping")
-
-                        Button {
-                            showWarpScreen = true
-                        } label: {
-                            Label("Warp", systemImage: "wand.and.stars")
+                            if landmarkDetector.isRecordingVideo {
+                                Label("Stop Recording", systemImage: "stop.circle.fill")
+                                    .foregroundColor(.red)
+                            } else {
+                                Label("Record Video", systemImage: "video.badge.plus")
+                            }
                         }
                         .buttonStyle(.borderedProminent)
-                        .disabled(referencePhotoStore.references.isEmpty)
-                        .accessibilityLabel("Start Warp")
-                        .accessibilityHint("Apply face warping transformation to the camera feed")
+                        .accessibilityLabel(landmarkDetector.isRecordingVideo ? "Stop Video Recording" : "Start Video Recording")
+                        .accessibilityHint(landmarkDetector.isRecordingVideo ? "Stops recording the video and prompts to save it" : "Starts recording the face warp video")
+
+                        Button {
+                            applyCurrentStyle()
+                        } label: {
+                            Label("Apply Style", systemImage: "wand.and.stars")
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(selectedStyle == .none)
+                        .accessibilityLabel("Apply Style Filter")
+                        .accessibilityHint("Applies the currently selected filter style to the camera preview")
                     }
                     .padding()
                 }
-            }
-
-            if let points = landmarkDetector.landmarkPoints {
-                LandmarkOverlay(points: points)
-                    .edgesIgnoringSafeArea(.all)
-                    .allowsHitTesting(false)
             }
         }
         .alert(isPresented: $showErrorAlert) {
@@ -115,9 +151,12 @@ struct ContentView: View {
             landmarkDetector.cameraModel = cameraModel
             landmarkDetector.referencePhotoStore = referencePhotoStore
             if let testPath = UserDefaults.standard.string(forKey: "testPhoto") {
-                processSelectedPhoto(at: URL(fileURLWithPath: testPath))
-                if UserDefaults.standard.bool(forKey: "autoWarp") {
-                    showWarpScreen = true
+                let fileURL = URL(fileURLWithPath: testPath)
+                if FileManager.default.fileExists(atPath: fileURL.path) {
+                    processSelectedPhoto(at: fileURL)
+                    if UserDefaults.standard.bool(forKey: "autoWarp") {
+                        showWarpScreen = true
+                    }
                 }
             }
         }
@@ -151,7 +190,8 @@ struct ContentView: View {
         }
 
         let store = self.referencePhotoStore
-        DispatchQueue.global(qos: .userInitiated).async {
+        DispatchQueue.global(qos: .userInitiated).async { [weak store] in
+            guard let store else { return }
             self.detectLandmarks(in: cgImage, referencePhotoStore: store)
         }
     }
@@ -186,5 +226,39 @@ struct ContentView: View {
         } catch {
             AppLogger.logError(AppLogger.photoProcessing, category: "requestExecution", message: "Failed to execute landmark detection request", error: error)
         }
+    }
+
+    private func toggleVideoRecording() {
+        if landmarkDetector.isRecordingVideo {
+            Task {
+                await landmarkDetector.stopVideoRecording()
+                if let url = landmarkDetector.savedVideoURL {
+                    await MainActor.run {
+                        saveRecordedVideoPrompt(from: url)
+                    }
+                }
+            }
+        } else {
+            landmarkDetector.startVideoRecording()
+        }
+    }
+
+    private func saveRecordedVideoPrompt(from tempURL: URL) {
+        let savePanel = NSSavePanel()
+        savePanel.allowedContentTypes = [.mpeg4Movie]
+        savePanel.nameFieldStringValue = "FaceWarp_\(Int(Date().timeIntervalSince1970)).mp4"
+        
+        savePanel.begin { response in
+            if response == .OK, let destinationURL = savePanel.url {
+                try? FileManager.default.moveItem(at: tempURL, to: destinationURL)
+            } else {
+                try? FileManager.default.removeItem(at: tempURL)
+            }
+        }
+    }
+
+    private func applyCurrentStyle() {
+        guard selectedStyle != .none else { return }
+        landmarkDetector.desiredStyle = selectedStyle
     }
 }

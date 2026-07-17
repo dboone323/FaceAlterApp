@@ -10,5 +10,7 @@
     <string>1</string>
     <key>CFBundleShortVersionString</key>
     <string>1.0</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>27.0</string>
 </dict>
 </plist>

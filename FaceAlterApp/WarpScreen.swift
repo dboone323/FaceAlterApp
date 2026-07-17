@@ -32,10 +32,6 @@ struct WarpScreen: View {
     @State private var isProcessing = false
     @State private var pendingUpdate = false
 
-    @State private var isRecordingVideo = false
-    @State private var tempVideoURL: URL?
-    private let videoRecorder = VideoRecorder()
-
     var body: some View {
         ZStack {
             if let image = blendedImage {
@@ -54,26 +50,31 @@ struct WarpScreen: View {
                     .allowsHitTesting(false)
             }
 
-            // Floating Controls Panel (Glassmorphism)
-            HStack {
-                VStack {
-                    HStack {
+            VStack(spacing: 12) {
+                HStack {
+                    Button {
+                        isPresented = false
+                    } label: {
+                        Label("Back", systemImage: "chevron.left")
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityLabel("Back")
+                    .accessibilityHint("Close the warp screen and return to the camera view")
+
+                    Spacer()
+
+                    if let url = landmarkDetector.savedVideoURL {
                         Button {
-                            if isRecordingVideo {
-                                toggleVideoRecording()
-                            }
-                            isPresented = false
+                            openURL(url)
                         } label: {
-                            Label("Back", systemImage: "chevron.left")
+                            Label("Open Last Recording", systemImage: "folder")
                         }
                         .buttonStyle(.bordered)
-                        .padding()
-                        .accessibilityLabel("Back")
-                        .accessibilityHint("Close the warp screen and return to the camera view")
-                        Spacer()
+                        .accessibilityLabel("Open Last Recording")
+                        .accessibilityHint("Open the directory containing the last recorded video")
                     }
-                    Spacer()
                 }
+                .padding(.horizontal)
 
                 Spacer()
 
@@ -166,7 +167,6 @@ struct WarpScreen: View {
                         captureStill()
                     } label: {
                         Label("Capture Still", systemImage: "camera")
-                            .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
@@ -175,15 +175,17 @@ struct WarpScreen: View {
                     .accessibilityHint("Save the current blended face image as a photo")
 
                     Button {
-                        toggleVideoRecording()
+                        if landmarkDetector.isRecordingVideo {
+                            Task { await landmarkDetector.stopVideoRecording() }
+                        } else {
+                            landmarkDetector.startVideoRecording()
+                        }
                     } label: {
-                        if isRecordingVideo {
+                        if landmarkDetector.isRecordingVideo {
                             Label("Stop Recording", systemImage: "stop.circle.fill")
                                 .foregroundColor(.red)
-                                .frame(maxWidth: .infinity)
                         } else {
                             Label("Record Video", systemImage: "video.badge.plus")
-                                .frame(maxWidth: .infinity)
                         }
                     }
                     .buttonStyle(.bordered)
@@ -236,6 +238,10 @@ struct WarpScreen: View {
         }
     }
 
+    private func openURL(_ url: URL) {
+        NSWorkspace.shared.activateFileViewerSelecting([url])
+    }
+
     private func updateBlend() async {
         if isProcessing {
             pendingUpdate = true
@@ -259,19 +265,18 @@ struct WarpScreen: View {
     }
 
     private func processNewFrame(_ image: NSImage) async {
-        guard isRecordingVideo,
-              let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return }
-        let now = CMTime(value: Int64(Date().timeIntervalSince1970 * 1000), timescale: 1000)
-        await videoRecorder.append(image: cgImage, at: now)
+        if landmarkDetector.isRecordingVideo {
+            await landmarkDetector.recordFrame(image)
+        }
     }
 
     private func captureStill() {
         guard let blendedImage = blendedImage else { return }
-        
+
         let savePanel = NSSavePanel()
         savePanel.allowedContentTypes = [.png, .jpeg]
         savePanel.nameFieldStringValue = "FaceWarp_\(Int(Date().timeIntervalSince1970)).png"
-        
+
         savePanel.begin { response in
             if response == .OK, let url = savePanel.url {
                 guard let tiffData = blendedImage.tiffRepresentation,
@@ -280,42 +285,6 @@ struct WarpScreen: View {
                     return
                 }
                 try? pngData.write(to: url)
-            }
-        }
-    }
-
-    private func toggleVideoRecording() {
-        if isRecordingVideo {
-            isRecordingVideo = false
-            Task {
-                await videoRecorder.stop()
-                if let tempURL = tempVideoURL {
-                    saveRecordedVideo(from: tempURL)
-                }
-            }
-        } else {
-            let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent("temp_video_\(UUID().uuidString).mp4")
-            self.tempVideoURL = tempURL
-            
-            let size = blendedImage?.size ?? CGSize(width: 640, height: 480)
-            
-            Task {
-                await videoRecorder.start(outputURL: tempURL, size: size)
-                isRecordingVideo = true
-            }
-        }
-    }
-
-    private func saveRecordedVideo(from tempURL: URL) {
-        let savePanel = NSSavePanel()
-        savePanel.allowedContentTypes = [.mpeg4Movie]
-        savePanel.nameFieldStringValue = "FaceWarp_\(Int(Date().timeIntervalSince1970)).mp4"
-        
-        savePanel.begin { response in
-            if response == .OK, let destinationURL = savePanel.url {
-                try? FileManager.default.moveItem(at: tempURL, to: destinationURL)
-            } else {
-                try? FileManager.default.removeItem(at: tempURL)
             }
         }
     }
