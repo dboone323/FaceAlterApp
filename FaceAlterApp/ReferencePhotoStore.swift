@@ -2,6 +2,8 @@ import SwiftUI
 import AVFoundation
 import CoreImage
 import CoreGraphics
+import Vision
+import AppKit
 
 @MainActor
 final class ReferencePhotoStore: ObservableObject {
@@ -34,9 +36,7 @@ final class ReferencePhotoStore: ObservableObject {
 
         let cropped = ciImage.clampedToExtent().cropped(to: cropRect)
 
-        landmarks = observation.landmarks?.allPoints?.allPoints.map {
-            CGPoint(x: CGFloat($0.x), y: CGFloat($0.y))
-        }
+        landmarks = observation.landmarks?.allPoints?.normalizedPoints
 
         if let cgImage = context.createCGImage(cropped, from: cropped.extent) {
             image = NSImage(cgImage: cgImage, size: cropped.extent.size)

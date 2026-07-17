@@ -51,8 +51,6 @@ final class CameraModel: NSObject, ObservableObject {
 extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
     nonisolated func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         guard let detector = landmarkDetector else { return }
-        Task { @MainActor in
-            await detector.detect(sampleBuffer: sampleBuffer)
-        }
+        detector.detect(sampleBuffer: sampleBuffer)
     }
 }

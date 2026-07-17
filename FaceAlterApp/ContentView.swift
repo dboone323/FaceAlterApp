@@ -3,7 +3,7 @@ import SwiftUI
 struct ContentView: View {
     @StateObject private var cameraModel = CameraModel()
     @StateObject private var referencePhotoStore = ReferencePhotoStore()
-    @StateObject private var landmarkDetector = FaceLandmarkDetector(referencePhotoStore: referencePhotoStore)
+    @StateObject private var landmarkDetector = FaceLandmarkDetector()
     @State private var showWarpScreen = false
 
     var body: some View {
@@ -29,7 +29,7 @@ struct ContentView: View {
                             Label("Take Reference", systemImage: "person.crop.circle")
                         }
                         .buttonStyle(.borderedProminent)
-                        .disabled(referencePhotoStore.image == nil)
+                        .disabled(landmarkDetector.currentObservation == nil)
 
                         Button {
                             showWarpScreen = true
@@ -51,6 +51,7 @@ struct ContentView: View {
         .task {
             cameraModel.start()
             landmarkDetector.cameraModel = cameraModel
+            landmarkDetector.referencePhotoStore = referencePhotoStore
         }
     }
 }

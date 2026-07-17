@@ -5,11 +5,11 @@ import CoreGraphics
 
 enum FilterType: String, CaseIterable, Identifiable {
     case none = "None"
-    case blur = "Blur"
-    case pixelate = "Pixelate"
-    case brightness = "Brightness"
-    case contrast = "Contrast"
-    case vintage = "Vintage"
+    case blur = "Face Blur"
+    case warmth = "Warmth"
+    case cool = "Cool Tone"
+    case contrast = "Contrast Boost"
+    case fade = "Faded"
 
     var id: String { rawValue }
     var displayName: String { rawValue }
@@ -29,15 +29,29 @@ struct FilterPipeline {
         case .none:
             break
         case .blur:
-            ciImage = ciImage.applyingFilter("CIGaussianBlur", parameters: ["inputRadius": 8])
-        case .pixelate:
-            ciImage = ciImage.applyingFilter("CIPixelate", parameters: ["inputScale": 12])
-        case .brightness:
-            ciImage = ciImage.applyingFilter("CIColorControls", parameters: ["inputBrightness": 0.25])
+            ciImage = ciImage.applyingFilter("CIGaussianBlur", parameters: ["inputRadius": 6])
+        case .warmth:
+            ciImage = ciImage.applyingFilter("CITemperatureAndTint", parameters: [
+                "inputNeutral": CIVector(x: 6500, y: 0),
+                "inputTargetNeutral": CIVector(x: 6200, y: 35)
+            ])
+        case .cool:
+            ciImage = ciImage.applyingFilter("CITemperatureAndTint", parameters: [
+                "inputNeutral": CIVector(x: 6500, y: 0),
+                "inputTargetNeutral": CIVector(x: 6800, y: -25)
+            ])
         case .contrast:
-            ciImage = ciImage.applyingFilter("CIColorControls", parameters: ["inputContrast": 1.4])
-        case .vintage:
-            ciImage = ciImage.applyingFilter("CIPhotoEffectProcess", parameters: [:])
+            ciImage = ciImage.applyingFilter("CIColorControls", parameters: [
+                "inputContrast": 1.25,
+                "inputBrightness": 0.04,
+                "inputSaturation": 1.05
+            ])
+        case .fade:
+            let sepia = ciImage.applyingFilter("CISepiaTone", parameters: ["inputIntensity": 0.12])
+            ciImage = sepia.applyingFilter("CIColorControls", parameters: [
+                "inputContrast": 0.92,
+                "inputBrightness": 0.04
+            ])
         }
 
         let context = CIContext()

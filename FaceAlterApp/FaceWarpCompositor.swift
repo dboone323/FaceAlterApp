@@ -3,6 +3,7 @@ import AVFoundation
 import CoreImage
 import CoreGraphics
 
+@MainActor
 enum FaceWarpCompositor {
     static func composeBlendedImage(referencePhotoStore: ReferencePhotoStore,
                                     landmarkDetector: FaceLandmarkDetector,
@@ -23,14 +24,25 @@ enum FaceWarpCompositor {
 
         let liveFaceImage = crop(image: liveImage, to: paddedRect)
 
+        guard let refLandmarks = referencePhotoStore.landmarks,
+              let liveLandmarks = landmarkDetector.landmarkPoints,
+              refLandmarks.count == liveLandmarks.count,
+              refLandmarks.count >= 3 else {
+            return liveFaceImage
+        }
+
         guard let warped = WarpPipeline.run(.init(referenceImage: referenceImage.cgImage(forProposedRect: nil, context: nil, hints: nil),
-                                                   parameters: .init(sourcePoints: [], destinationPoints: []),
+                                                   parameters: .init(sourcePoints: refLandmarks, destinationPoints: liveLandmarks),
                                                    outputSize: liveFaceImage.size)) else {
             return liveFaceImage
         }
 
         let warpedImage = NSImage(cgImage: warped.image, size: liveFaceImage.size)
-        let blended = blend(base: liveFaceImage, overlay: warpedImage, in: CGRect(origin: .zero, size: liveFaceImage.size))
+        let faceRectInCrop = CGRect(origin: .zero, size: liveFaceImage.size)
+        let blended = FaceBlendRenderer.blendedImage(base: liveFaceImage,
+                                                     overlay: warpedImage,
+                                                     faceRect: faceRectInCrop,
+                                                     settings: FaceBlendSettings(mode: .overlay, edgeFeather: 20, strength: 0.9)) ?? liveFaceImage
 
         return FilterPipeline.apply(filter: filter, to: blended)
     }
@@ -54,14 +66,5 @@ enum FaceWarpCompositor {
                    fraction: 1.0)
         target.unlockFocus()
         return target
-    }
-
-    private static func blend(base: NSImage, overlay: NSImage, in rect: CGRect) -> NSImage {
-        let result = NSImage(size: base.size)
-        result.lockFocus()
-        base.draw(in: CGRect(origin: .zero, size: base.size))
-        overlay.draw(in: CGRect(origin: .zero, size: base.size), from: CGRect(origin: .zero, size: overlay.size), operation: .sourceOver, fraction: 0.85)
-        result.unlockFocus()
-        return result
     }
 }

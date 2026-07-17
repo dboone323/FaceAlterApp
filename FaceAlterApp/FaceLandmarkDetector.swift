@@ -2,6 +2,14 @@ import AVFoundation
 import CoreImage
 import Vision
 
+struct SendableSampleBuffer: @unchecked Sendable {
+    let buffer: CMSampleBuffer
+}
+
+struct SendableFaceObservation: @unchecked Sendable {
+    let observation: VNFaceObservation
+}
+
 @MainActor
 final class FaceLandmarkDetector: ObservableObject {
     @Published var landmarkPoints: [CGPoint]?
@@ -11,33 +19,38 @@ final class FaceLandmarkDetector: ObservableObject {
     weak var cameraModel: CameraModel?
     weak var referencePhotoStore: ReferencePhotoStore?
 
+    init(referencePhotoStore: ReferencePhotoStore? = nil) {
+        self.referencePhotoStore = referencePhotoStore
+    }
+
     private let ciContext = CIContext()
     private let visionQueue = DispatchQueue(label: "FaceAlterApp.vision.queue")
 
-    func detect(sampleBuffer: CMSampleBuffer) async {
+    nonisolated func detect(sampleBuffer: CMSampleBuffer) {
         guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
 
+        let sendableBuffer = SendableSampleBuffer(buffer: sampleBuffer)
+
         let request = VNDetectFaceLandmarksRequest { [weak self] request, _ in
-            guard let self,
-                  let observation = (request.results as? [VNFaceObservation])?.first else {
+            guard let self else { return }
+            guard let observation = (request.results as? [VNFaceObservation])?.first else {
                 Task { @MainActor in
-                    self?.landmarkPoints = nil
-                    self?.currentObservation = nil
+                    self.landmarkPoints = nil
+                    self.currentObservation = nil
                 }
                 return
             }
 
             var points: [CGPoint] = []
             if let allPoints = observation.landmarks?.allPoints {
-                for i in 0..<allPoints.pointCount {
-                    points.append(allPoints.point(at: i))
-                }
+                points = allPoints.normalizedPoints
             }
 
+            let sendableObservation = SendableFaceObservation(observation: observation)
             Task { @MainActor in
-                self.currentObservation = observation
+                self.currentObservation = sendableObservation.observation
                 self.landmarkPoints = points
-                self.lastSampleBuffer = sampleBuffer
+                self.lastSampleBuffer = sendableBuffer.buffer
             }
         }
 
