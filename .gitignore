@@ -1,12 +1,27 @@
 # Xcode / build artifacts
 build.log
+*.log
 DerivedData/
+**/*DerivedData/
 *.xcworkspace
+**/*.xcworkspace/
 xcuserdata/
+**/*xcuserdatad/
+*.xcuserstate
+**/*.xcuserstate
+xcschememanagement.plist
 
 # SPM / toolchains
 .build/
 .swiftpm/
 
-# System
+# System and OS files
 .DS_Store
+**/.DS_Store
+Thumbs.db
+
+# AI / agent hidden folders
+.hermes/
+**/.hermes/
+.gemini/
+**/.gemini/
