@@ -5,7 +5,11 @@ import Vision
 @MainActor
 final class FaceLandmarkDetector: ObservableObject {
     @Published var landmarkPoints: [CGPoint]?
+    @Published var currentObservation: VNFaceObservation?
+    @Published var lastSampleBuffer: CMSampleBuffer?
+
     weak var cameraModel: CameraModel?
+    weak var referencePhotoStore: ReferencePhotoStore?
 
     private let ciContext = CIContext()
     private let visionQueue = DispatchQueue(label: "FaceAlterApp.vision.queue")
@@ -15,16 +19,20 @@ final class FaceLandmarkDetector: ObservableObject {
 
         let request = VNDetectFaceLandmarksRequest { [weak self] request, _ in
             guard let self,
-                  let observation = (request.results as? [VNFaceObservation])?.first,
-                  let points = observation.landmarks?.allPoints?.allPoints else {
+                  let observation = (request.results as? [VNFaceObservation])?.first else {
                 Task { @MainActor in
                     self?.landmarkPoints = nil
+                    self?.currentObservation = nil
                 }
                 return
             }
 
             Task { @MainActor in
-                self.landmarkPoints = points.map { CGPoint(x: CGFloat($0.x), y: CGFloat($0.y)) }
+                self.currentObservation = observation
+                self.landmarkPoints = observation.landmarks?.allPoints?.allPoints.map {
+                    CGPoint(x: CGFloat($0.x), y: CGFloat($0.y))
+                }
+                self.lastSampleBuffer = sampleBuffer
             }
         }
 
@@ -33,5 +41,10 @@ final class FaceLandmarkDetector: ObservableObject {
         visionQueue.async {
             try? handler.perform([request])
         }
+    }
+
+    func takeReferencePhoto() {
+        guard let observation = currentObservation, let sampleBuffer = lastSampleBuffer else { return }
+        referencePhotoStore?.update(from: sampleBuffer, observation: observation)
     }
 }

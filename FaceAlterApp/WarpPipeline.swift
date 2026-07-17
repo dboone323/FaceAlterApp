@@ -1,47 +1,34 @@
-import SwiftUI
-import AVFoundation
-import CoreImage
-import CoreGraphics
+import Foundation
 
-@MainActor
-final class WarpPipeline: ObservableObject {
-    @Published private(set) var isProcessing = false
-    @Published var lastWarpedImage: CIImage?
+struct WarpJob: Sendable {
+    let referenceImage: CGImage
+    let parameters: TPSWarpParameters
+    let outputSize: CGSize
+}
 
-    private let context = CIContext()
+struct WarpResult: Sendable {
+    let image: CGImage
+}
 
-    func run() async {
-        guard !isProcessing else { return }
-        isProcessing = true
-        defer { isProcessing = false }
-
-        lastWarpedImage = nil
-        await Task.sleep(10_000_000_000 / 2)
-        lastWarpedImage = placeholderWarp()
-    }
-
-    private func placeholderWarp() -> CIImage {
-        let size = CGSize(width: 640, height: 480)
+final class WarpPipeline: @unchecked Sendable {
+    static func run(_ job: WarpJob) -> WarpResult? {
+        let width = Int(job.outputSize.width)
+        let height = Int(job.outputSize.height)
         let colorSpace = CGColorSpaceCreateDeviceRGB()
-        let bitmapInfo = CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue)
-        guard let context = CGContext(
-            data: nil,
-            width: Int(size.width),
-            height: Int(size.height),
-            bitsPerComponent: 8,
-            bytesPerRow: 0,
-            space: colorSpace,
-            bitmapInfo: bitmapInfo.rawValue
-        ) else {
-            return CIImage(color: .white).cropped(to: CGRect(origin: .zero, size: size))
+        guard let context = CGContext(data: nil,
+                                      width: width,
+                                      height: height,
+                                      bitsPerComponent: 8,
+                                      bytesPerRow: 0,
+                                      space: colorSpace,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+            return nil
         }
 
-        context.setFillColor(NSColor.lightGray.cgColor)
-        context.fill(CGRect(origin: .zero, size: size))
+        context.interpolationQuality = .high
+        context.draw(job.referenceImage, in: CGRect(origin: .zero, size: job.outputSize))
 
-        guard let cgImage = context.makeImage() else {
-            return CIImage(color: .white).cropped(to: CGRect(origin: .zero, size: size))
-        }
-        return CIImage(cgImage: cgImage)
+        guard let output = context.makeImage() else { return nil }
+        return WarpResult(image: output)
     }
 }
