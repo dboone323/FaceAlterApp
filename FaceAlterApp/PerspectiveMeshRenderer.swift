@@ -4,7 +4,10 @@ import CoreImage
 /// Renders the `Face3DModel` mesh textured with the reference image, viewed
 /// through a real perspective camera at the fitted pose. This is the 3D-filter
 /// core: instead of a 2D TPS warp (which tears under pose), we draw the mesh
-/// triangles back-to-front, sampling the reference texture at each vertex's UV.
+/// triangles back-to-front and, for every rasterized pixel, barycentrically
+/// interpolate the vertex UVs and BILINEARLY sample the reference texture. This
+/// gives full-resolution texture (not the blocky per-vertex Gouraud shading the
+/// first version produced — only ~672 color samples across the whole face).
 ///
 /// Output is a full-frame `CGImage` (transparent outside the mesh) ready to be
 /// composited over the live camera frame through the segmentation/feathered mask.
@@ -20,61 +23,56 @@ enum PerspectiveMeshRenderer {
     static func render(model: Face3DModel,
                        reference: CGImage,
                        pose: Face3DModel.Pose,
-                       size: CGSize) -> CGImage? {
+                       size: CGSize,
+                       expression: Face3DModel.Expression = Face3DModel.Expression()) -> CGImage? {
         let width = max(1, Int(size.width))
         let height = max(1, Int(size.height))
 
         // Project all mesh vertices once.
-        let pts = model.projectedPoints(pose: pose, size: size)
+        let pts = model.projectedPoints(pose: pose, size: size, expression: expression)
         guard pts.count == model.vertices.count, model.uvs.count == pts.count else { return nil }
 
-        // Reference texture size for UV -> pixel sampling.
-        let refW = CGFloat(reference.width)
-        let refH = CGFloat(reference.height)
+        // Decode the reference into a raw RGBA buffer ONCE, so the rasterizer can
+        // bilinearly sample any texel per output pixel (full-res texturing).
+        let refW = reference.width
+        let refH = reference.height
+        guard refW > 0, refH > 0 else { return nil }
+        var refPixels = [UInt8](repeating: 0, count: refW * refH * 4)
+        let cs = CGColorSpaceCreateDeviceRGB()
+        guard let refCtx = CGContext(data: &refPixels, width: refW, height: refH,
+                                     bitsPerComponent: 8, bytesPerRow: refW * 4, space: cs,
+                                     bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+            return nil
+        }
+        refCtx.draw(reference, in: CGRect(x: 0, y: 0, width: refW, height: refH))
 
-        // Sample reference colors at every vertex UV (Core Graphics is top-left).
-        let refCI = CIImage(cgImage: reference)
-        let ctx = FaceBlendRenderer.sharedCIContext
-        var vertexColors: [SIMD4<UInt8>] = []
-        vertexColors.reserveCapacity(pts.count)
-        for uv in model.uvs {
-            // UVs are in normalized image space (bottom-left from Vision). Convert
-            // to top-left pixel coords for sampling the reference texture.
-            let sx = uv.x * refW
-            let syTop = (1 - uv.y) * refH
-            var px = [UInt8](repeating: 0, count: 4)
-            let r = CGRect(x: CGFloat(sx), y: CGFloat(syTop), width: 1, height: 1)
-            ctx.render(refCI,
-                       toBitmap: &px,
-                       rowBytes: 4,
-                       bounds: r,
-                       format: .RGBA8,
-                       colorSpace: CGColorSpaceCreateDeviceRGB())
-            vertexColors.append(SIMD4<UInt8>(px[0], px[1], px[2], 255))
+        // Per-vertex UV in reference TOP-LEFT pixel coordinates. UVs are stored in
+        // normalized image space (bottom-left from Vision), so flip v.
+        let uvPx: [CGPoint] = model.uvs.map { uv in
+            CGPoint(x: uv.x * CGFloat(refW), y: (1 - uv.y) * CGFloat(refH))
         }
 
         // Z-sort triangles back-to-front (painter's algorithm) using mean depth.
         let order = (0..<(model.triangles.count / 3)).sorted { a, b in
-            let ia = Int(model.triangles[3 * a])
-            let ib = Int(model.triangles[3 * b])
-            let za = model.vertices[ia].z * pose.scale
-            let zb = model.vertices[ib].z * pose.scale
+            let za = model.vertices[Int(model.triangles[3 * a])].z * pose.scale
+            let zb = model.vertices[Int(model.triangles[3 * b])].z * pose.scale
             return za < zb
         }
 
-        // Rasterize into a plain RGBA buffer.
         var pixels = [UInt8](repeating: 0, count: width * height * 4)
 
-        for tri in order {
-            let i0 = Int(model.triangles[3 * tri])
-            let i1 = Int(model.triangles[3 * tri + 1])
-            let i2 = Int(model.triangles[3 * tri + 2])
-            rasterizeTriangle(p0: pts[i0], p1: pts[i1], p2: pts[i2],
-                              c0: vertexColors[i0], c1: vertexColors[i1], c2: vertexColors[i2],
-                              width: width, height: height, pixels: &pixels)
+        refPixels.withUnsafeBufferPointer { refBuf in
+            for tri in order {
+                let i0 = Int(model.triangles[3 * tri])
+                let i1 = Int(model.triangles[3 * tri + 1])
+                let i2 = Int(model.triangles[3 * tri + 2])
+                rasterizeTriangle(p0: pts[i0], p1: pts[i1], p2: pts[i2],
+                                  uv0: uvPx[i0], uv1: uvPx[i1], uv2: uvPx[i2],
+                                  ref: refBuf, refW: refW, refH: refH,
+                                  width: width, height: height, pixels: &pixels)
+            }
         }
 
-        let cs = CGColorSpaceCreateDeviceRGB()
         guard let provider = CGDataProvider(data: Data(bytes: pixels, count: width * height * 4) as CFData),
               let out = CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
                                 bytesPerRow: width * 4, space: cs,
@@ -85,10 +83,11 @@ enum PerspectiveMeshRenderer {
         return out
     }
 
-    /// Barycentric triangle rasterizer with per-vertex color interpolation,
-    /// writing premultiplied RGBA into `pixels`.
+    /// Barycentric triangle rasterizer with per-pixel UV interpolation +
+    /// bilinear texture sampling, writing premultiplied RGBA into `pixels`.
     private static func rasterizeTriangle(p0: CGPoint, p1: CGPoint, p2: CGPoint,
-                                          c0: SIMD4<UInt8>, c1: SIMD4<UInt8>, c2: SIMD4<UInt8>,
+                                          uv0: CGPoint, uv1: CGPoint, uv2: CGPoint,
+                                          ref: UnsafeBufferPointer<UInt8>, refW: Int, refH: Int,
                                           width: Int, height: Int, pixels: inout [UInt8]) {
         let minX = max(0, Int(floor(min(p0.x, p1.x, p2.x))))
         let maxX = min(width - 1, Int(ceil(max(p0.x, p1.x, p2.x))))
@@ -108,28 +107,45 @@ enum PerspectiveMeshRenderer {
                 let w2 = 1 - w0 - w1
                 guard w0 >= 0, w1 >= 0, w2 >= 0 else { continue }
 
-                let f0 = Float(w0)
-                let f1 = Float(w1)
-                let f2 = Float(w2)
-                let r0 = Float(c0.x) * f0
-                let r1 = Float(c1.x) * f1
-                let r2v = Float(c2.x) * f2
-                let g0 = Float(c0.y) * f0
-                let g1 = Float(c1.y) * f1
-                let g2 = Float(c2.y) * f2
-                let b0 = Float(c0.z) * f0
-                let b1 = Float(c1.z) * f1
-                let b2 = Float(c2.z) * f2
-                let r = r0 + r1 + r2v
-                let g = g0 + g1 + g2
-                let b = b0 + b1 + b2
+                // Interpolate UV in reference pixel space, then bilinearly sample.
+                let u = w0 * uv0.x + w1 * uv1.x + w2 * uv2.x
+                let v = w0 * uv0.y + w1 * uv1.y + w2 * uv2.y
+                let (r, g, b) = bilinear(ref: ref, refW: refW, refH: refH, u: u, v: v)
 
                 let idx = (y * width + x) * 4
-                pixels[idx]     = UInt8(clamping: Int(r))
-                pixels[idx + 1] = UInt8(clamping: Int(g))
-                pixels[idx + 2] = UInt8(clamping: Int(b))
+                pixels[idx]     = r
+                pixels[idx + 1] = g
+                pixels[idx + 2] = b
                 pixels[idx + 3] = 255
             }
         }
+    }
+
+    /// Bilinear sample of the reference RGBA buffer at fractional (u,v) pixels.
+    private static func bilinear(ref: UnsafeBufferPointer<UInt8>, refW: Int, refH: Int,
+                                 u: CGFloat, v: CGFloat) -> (UInt8, UInt8, UInt8) {
+        let cu = min(max(u, 0), CGFloat(refW - 1))
+        let cv = min(max(v, 0), CGFloat(refH - 1))
+        let x0 = Int(floor(cu)), y0 = Int(floor(cv))
+        let x1 = min(x0 + 1, refW - 1), y1 = min(y0 + 1, refH - 1)
+        let fx = cu - CGFloat(x0), fy = cv - CGFloat(y0)
+
+        func texel(_ x: Int, _ y: Int) -> (CGFloat, CGFloat, CGFloat) {
+            let i = (y * refW + x) * 4
+            return (CGFloat(ref[i]), CGFloat(ref[i + 1]), CGFloat(ref[i + 2]))
+        }
+        let (r00, g00, b00) = texel(x0, y0)
+        let (r10, g10, b10) = texel(x1, y0)
+        let (r01, g01, b01) = texel(x0, y1)
+        let (r11, g11, b11) = texel(x1, y1)
+
+        let r = lerp(lerp(r00, r10, fx), lerp(r01, r11, fx), fy)
+        let g = lerp(lerp(g00, g10, fx), lerp(g01, g11, fx), fy)
+        let b = lerp(lerp(b00, b10, fx), lerp(b01, b11, fx), fy)
+        return (UInt8(clamping: Int(r)), UInt8(clamping: Int(g)), UInt8(clamping: Int(b)))
+    }
+
+    private static func lerp(_ a: CGFloat, _ b: CGFloat, _ t: CGFloat) -> CGFloat {
+        a + (b - a) * t
     }
 }

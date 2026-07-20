@@ -243,6 +243,10 @@ enum FaceWarpCompositor {
         guard let mouthLeft = lipsImg.min(by: { $0.x < $1.x }),
               let mouthRight = lipsImg.max(by: { $0.x < $1.x }) else { return nil }
 
+        // --- Derive per-frame expression from live landmark ratios. ---
+        let expr = expression(from: lm, b: b, w: w, h: h,
+                              mouthLeft: mouthLeft, mouthRight: mouthRight)
+
         let observed = [leftEye, rightEye, nose, mouthLeft, mouthRight]
         guard let pose = Face3DFitter.fit(observed: observed, size: liveSize) else { return nil }
 
@@ -253,8 +257,47 @@ enum FaceWarpCompositor {
         guard let rendered = PerspectiveMeshRenderer.render(model: model,
                                                             reference: referenceCG,
                                                             pose: pose,
-                                                            size: liveSize) else { return nil }
+                                                            size: liveSize,
+                                                            expression: expr) else { return nil }
         return NSImage(cgImage: rendered, size: liveSize)
+    }
+
+    /// Derives a per-frame `Face3DModel.Expression` from the live face landmarks.
+    /// All ratios are normalized by the face bbox so they're resolution/scale
+    /// invariant. `mouthOpen` from inner-lip vertical span, `eyeClose` from eye
+    /// vertical span (vs. rest), `smile` from how far the mouth corners sit above
+    /// the lip-centroid (corner-lift).
+    private static func expression(from lm: VNFaceLandmarks2D, b: CGRect,
+                                   w: CGFloat, h: CGFloat,
+                                   mouthLeft: CGPoint, mouthRight: CGPoint) -> Face3DModel.Expression {
+        var expr = Face3DModel.Expression()
+        let faceH = b.height * h
+
+        // Mouth open: inner-lip vertical extent / face height (rest ~0.04, open ~0.12).
+        if let inner = lm.innerLips?.normalizedPoints, !inner.isEmpty {
+            let ys = inner.map { $0.y }
+            let span = (ys.max()! - ys.min()!) * b.height * h
+            expr.mouthOpen = max(0, min(1, Float((span / max(1, faceH) - 0.04) / 0.10)))
+        }
+        // Eye close: eye vertical extent / face height (rest ~0.05, shut ~0.01).
+        if let le = lm.leftEye?.normalizedPoints, !le.isEmpty,
+           let re = lm.rightEye?.normalizedPoints, !re.isEmpty {
+            let leH = (le.map { $0.y }.max()! - le.map { $0.y }.min()!) * b.height * h
+            let reH = (re.map { $0.y }.max()! - re.map { $0.y }.min()!) * b.height * h
+            let eyeH = (leH + reH) * 0.5
+            let rest: CGFloat = 0.05 * faceH
+            expr.eyeClose = max(0, min(1, Float((rest - eyeH) / (rest + 1))))
+        }
+        // Smile: mouth-corner y above the lip-centroid y (top-left coords: smaller
+        // y = higher). Positive corner lift => smile; dip => frown.
+        let cornersY = (mouthLeft.y + mouthRight.y) * 0.5
+        if let outer = lm.outerLips?.normalizedPoints, !outer.isEmpty {
+            let cys = outer.map { $0.y }
+            let centroidY = (b.minY + (cys.reduce(0, +) / CGFloat(cys.count)) * b.height) * h
+            let lift = (centroidY - cornersY) / max(1, faceH)   // +up
+            expr.smile = max(-1, min(1, Float(lift / 0.12)))
+        }
+        return expr
     }
 
     private static func frameImage(from sampleBuffer: CMSampleBuffer?) -> NSImage? {

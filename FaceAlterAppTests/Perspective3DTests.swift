@@ -82,6 +82,20 @@ final class Perspective3DTests: XCTestCase {
         XCTAssertNil(Face3DFitter.fit(observed: [CGPoint(x: 1, y: 1)], size: size))
     }
 
+    func testExpressionMouthOpenDropsChin() {
+        // With mouthOpen=1 the lower-face morph must move the projected mesh's
+        // bottom edge DOWN relative to neutral (canonical +y up -> larger pixel row).
+        let model = Face3DModel.make(cols: 24, rows: 28, faceRect: CGRect(x: 0.1, y: 0.1, width: 0.8, height: 0.8))
+        var neutral = Face3DModel.Pose(); neutral.scale = 1
+        var open = Face3DModel.Pose(); open.scale = 1
+        let ptsN = model.projectedPoints(pose: neutral, size: size, expression: Face3DModel.Expression())
+        var expr = Face3DModel.Expression(); expr.mouthOpen = 1
+        let ptsO = model.projectedPoints(pose: open, size: size, expression: expr)
+        let maxYNeutral = ptsN.map { $0.y }.max()!
+        let maxYOpen = ptsO.map { $0.y }.max()!
+        XCTAssertGreaterThan(maxYOpen, maxYNeutral, "mouthOpen must drop the chin (increase max pixel row)")
+    }
+
     // MARK: - PerspectiveMeshRenderer
 
     func testRendererProducesNonBlankTexturedImage() {
