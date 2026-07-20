@@ -5,6 +5,9 @@ import CoreGraphics
 
 @MainActor
 enum FaceWarpCompositor {
+    /// Low-pass state for the 3D pose delta (yaw/pitch/roll), eased across
+    /// frames so head turns read smoothly instead of jittering.
+    private static var smoothedDelta = HeadPose()
     /// Full-frame face swap. The reference face is warped (TPS, reference
     /// landmarks -> live landmarks) at the LIVE frame resolution, then blended
     /// over the live frame through a feathered mask around the live face. Working
@@ -36,8 +39,10 @@ enum FaceWarpCompositor {
         let liveSize = CGSize(width: width, height: height)
 
         // 3. Landmarks are full-image normalized (bottom-left) in both stores.
+        // Use the temporally-smoothed live landmarks so the warp doesn't jitter
+        // frame-to-frame (the "laggy continuous refresh" symptom).
         let refLandmarks = referencePhotoStore.landmarks
-        let liveLandmarks = landmarkDetector.landmarkPoints ?? refLandmarks
+        let liveLandmarks = landmarkDetector.smoothedLandmarks ?? landmarkDetector.landmarkPoints ?? refLandmarks
 
         guard let refLandmarks = refLandmarks,
               let liveLandmarks = liveLandmarks,
@@ -53,22 +58,35 @@ enum FaceWarpCompositor {
         // DELTA (live - reference) in weakly-perspective 2.5D space. The rotated
         // reference points are then fed to the 2D TPS fit below, so the warp
         // itself stays 2D but the source geometry now carries 3D orientation.
+        //
+        // The delta is clamped and low-pass filtered (EMA) so head-motion reads
+        // as a smooth turn rather than per-frame jitter, and a gentle gain keeps
+        // the effect stable instead of over-rotating.
         let livePose = HeadPoseEstimator.estimate(landmarkDetector.currentObservation)
         let refPose = referencePhotoStore.references.first { $0.image == referenceImage }?.pose
             ?? HeadPoseEstimator.estimate(referencePhotoStore.currentReferenceObservation)
 
         var sourcePoints = refLandmarks
         if let livePose = livePose, let refPose = refPose {
-            let dyaw = livePose.yaw - refPose.yaw
-            let dpitch = livePose.pitch - refPose.pitch
-            let droll = livePose.roll - refPose.roll
+            let clamp: (Float) -> Float = { max(-0.6, min(0.6, $0)) }
+            let targetYaw = clamp(livePose.yaw - refPose.yaw) * 0.6
+            let targetPitch = clamp(livePose.pitch - refPose.pitch) * 0.5
+            let targetRoll = clamp(livePose.roll - refPose.roll) * 0.6
+            // Low-pass the delta so it eases toward the target across frames.
+            let a: Float = 0.35
+            Self.smoothedDelta.yaw += a * (targetYaw - Self.smoothedDelta.yaw)
+            Self.smoothedDelta.pitch += a * (targetPitch - Self.smoothedDelta.pitch)
+            Self.smoothedDelta.roll += a * (targetRoll - Self.smoothedDelta.roll)
+
             // Centre the reference landmarks on their centroid (normalised,
             // bottom-left -> centred, y-up) so the rotation pivots on the face.
             let cx = refLandmarks.map { $0.x }.reduce(0, +) / CGFloat(refLandmarks.count)
             let cy = refLandmarks.map { $0.y }.reduce(0, +) / CGFloat(refLandmarks.count)
             let centred = refLandmarks.map { CGPoint(x: $0.x - cx, y: $0.y - cy) }
             let rotated = PoseTransformer.rotate(points: centred,
-                                                 yaw: dyaw, pitch: dpitch, roll: droll)
+                                                 yaw: Self.smoothedDelta.yaw,
+                                                 pitch: Self.smoothedDelta.pitch,
+                                                 roll: Self.smoothedDelta.roll)
             sourcePoints = rotated.map { CGPoint(x: $0.x + cx, y: $0.y + cy) }
         }
 

@@ -6,6 +6,11 @@ import Vision
 @MainActor
 final class FaceLandmarkDetector: ObservableObject {
     @Published var landmarkPoints: [CGPoint]?
+    /// Temporally-smoothed landmarks (exponential moving average across frames).
+    /// Consuming these instead of the raw `landmarkPoints` for the warp removes
+    /// the per-frame jitter that made the overlay wobble / "laggy refresh".
+    @Published var smoothedLandmarks: [CGPoint]?
+    private var _smoothed: [CGPoint]?
     @Published var currentObservation: VNFaceObservation?
     @Published var lastSampleBuffer: CMSampleBuffer?
     @Published var currentYaw: Float = 0
@@ -63,8 +68,37 @@ final class FaceLandmarkDetector: ObservableObject {
             guard let self else { return }
             self.currentObservation = sendable?.observation
             self.landmarkPoints = points.isEmpty ? nil : points
+            self.smoothedLandmarks = self.smooth(points: points.isEmpty ? nil : points)
             self.lastSampleBuffer = sendableBuffer.buffer
             self.currentYaw = yaw
+        }
+    }
+
+    /// Exponential moving average over consecutive frames. New detection is
+    /// blended with the previous smoothed value at `alpha` (higher = snappier,
+    /// lower = smoother). Returns nil when no face is present so the overlay can
+    /// fall back cleanly, and re-seeds when the point count changes.
+    ///
+    /// The math is factored into the pure `ema(prev:next:alpha:)` so it can be
+    /// unit-tested deterministically (see FaceLandmarkDetectorTests).
+    private func smooth(points: [CGPoint]?) -> [CGPoint]? {
+        guard let points, !points.isEmpty else {
+            _smoothed = nil
+            return nil
+        }
+        guard let prev = _smoothed, prev.count == points.count else {
+            _smoothed = points
+            return points
+        }
+        _smoothed = Self.ema(prev: prev, next: points, alpha: 0.4)
+        return _smoothed
+    }
+
+    /// Pure exponential moving average: `out = prev + alpha * (next - prev)`.
+    static func ema(prev: [CGPoint], next: [CGPoint], alpha: CGFloat) -> [CGPoint] {
+        zip(prev, next).map { p, q in
+            CGPoint(x: p.x + alpha * (q.x - p.x),
+                    y: p.y + alpha * (q.y - p.y))
         }
     }
 

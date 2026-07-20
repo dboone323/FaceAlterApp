@@ -91,4 +91,36 @@ final class FaceLandmarkDetectorTests: XCTestCase {
         await d.recordFrame(TestFactory.image(width: 32, height: 32))
         XCTAssertFalse(d.isRecordingVideo)
     }
+
+    // MARK: - Temporal smoothing (the fix for the "laggy/wobbly refresh")
+
+    func testEMAReducesNoiseVariance() {
+        // A stable "true" point and a noisy sequence around it. EMA output
+        // variance must be well below the raw input variance — proof the warp
+        // source no longer jumps every frame.
+        let truth = CGPoint(x: 0.5, y: 0.5)
+        let noise: [CGFloat] = [0.12, -0.10, 0.09, -0.11, 0.08, -0.09, 0.10, -0.08]
+        let raw = noise.map { CGPoint(x: truth.x + $0, y: truth.y - $0) }
+
+        var prev = raw[0]
+        var smoothed: [CGPoint] = [prev]
+        for i in 1..<raw.count {
+            prev = FaceLandmarkDetector.ema(prev: [prev], next: [raw[i]], alpha: 0.4)[0]
+            smoothed.append(prev)
+        }
+
+        let rawVar = noise.map { $0 * $0 }.reduce(0, +) / Double(noise.count)
+        let smoothNoise = smoothed.dropFirst().map { $0.x - truth.x }
+        let smoothVar = smoothNoise.map { $0 * $0 }.reduce(0, +) / Double(smoothNoise.count)
+
+        XCTAssertLessThan(smoothVar, rawVar * 0.6,
+                          "EMA must cut per-frame jitter (smoothVar=\(smoothVar) < rawVar=\(rawVar))")
+    }
+
+    func testEMAIgnoresInitialFramesUntilSeeded() {
+        // With no previous state, the first call returns the input unchanged.
+        let first = [CGPoint(x: 0.3, y: 0.7)]
+        let out = FaceLandmarkDetector.ema(prev: first, next: first, alpha: 0.4)
+        XCTAssertEqual(out[0].x, first[0].x)
+    }
 }

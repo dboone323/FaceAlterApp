@@ -37,6 +37,11 @@ struct WarpScreen: View {
     /// Panel drag offset so the Blend Settings popup can be moved out of the way
     /// of the live overlay (it otherwise sits over the face region).
     @State private var panelOffset = CGSize.zero
+    /// Throttle for the per-frame warp: the live camera fires landmark updates
+    /// ~30x/sec; re-warping every one is what caused the laggy refresh. We cap
+    /// the automatic re-warp to ~20fps and let manual control changes bypass it.
+    @State private var lastWarpTime: CFTimeInterval = 0
+    private let warpInterval: CFTimeInterval = 1.0 / 20.0
 
     var body: some View {
         ZStack {
@@ -249,7 +254,12 @@ struct WarpScreen: View {
             Task { await updateBlend() }
         }
         .onChange(of: landmarkDetector.landmarkPoints) {
-            Task { await updateBlend() }
+            // High-frequency (per-camera-frame) trigger: throttle to ~20fps.
+            let now = CACurrentMediaTime()
+            if now - lastWarpTime >= warpInterval {
+                lastWarpTime = now
+                Task { await updateBlend() }
+            }
         }
         .onChange(of: referencePhotoStore.image) {
             Task { await updateBlend() }
