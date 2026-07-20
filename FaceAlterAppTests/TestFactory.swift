@@ -307,7 +307,7 @@ enum TestFactory {
         let request = VNDetectFaceLandmarksRequest()
         let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
         try? handler.perform([request])
-        return (request.results as? [VNFaceObservation])?.first { $0.landmarks != nil }
+        return request.results?.first { $0.landmarks != nil }
     }
 }
 

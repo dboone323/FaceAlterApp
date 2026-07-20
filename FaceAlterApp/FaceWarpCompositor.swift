@@ -47,6 +47,31 @@ enum FaceWarpCompositor {
             return liveImage
         }
 
+        // 3b. 3D / pose-aware enhancement. Pure 2D TPS only slides landmarks in
+        // the plane; to make the overlay turn / nod / tilt with the viewer's head
+        // we estimate both poses and rotate the REFERENCE landmarks by the pose
+        // DELTA (live - reference) in weakly-perspective 2.5D space. The rotated
+        // reference points are then fed to the 2D TPS fit below, so the warp
+        // itself stays 2D but the source geometry now carries 3D orientation.
+        let livePose = HeadPoseEstimator.estimate(landmarkDetector.currentObservation)
+        let refPose = referencePhotoStore.references.first { $0.image == referenceImage }?.pose
+            ?? HeadPoseEstimator.estimate(referencePhotoStore.currentReferenceObservation)
+
+        var sourcePoints = refLandmarks
+        if let livePose = livePose, let refPose = refPose {
+            let dyaw = livePose.yaw - refPose.yaw
+            let dpitch = livePose.pitch - refPose.pitch
+            let droll = livePose.roll - refPose.roll
+            // Centre the reference landmarks on their centroid (normalised,
+            // bottom-left -> centred, y-up) so the rotation pivots on the face.
+            let cx = refLandmarks.map { $0.x }.reduce(0, +) / CGFloat(refLandmarks.count)
+            let cy = refLandmarks.map { $0.y }.reduce(0, +) / CGFloat(refLandmarks.count)
+            let centred = refLandmarks.map { CGPoint(x: $0.x - cx, y: $0.y - cy) }
+            let rotated = PoseTransformer.rotate(points: centred,
+                                                 yaw: dyaw, pitch: dpitch, roll: droll)
+            sourcePoints = rotated.map { CGPoint(x: $0.x + cx, y: $0.y + cy) }
+        }
+
         // 4. Out-of-bounds / yaw-mismatch fade.
         let activeRefYaw = CGFloat(referencePhotoStore.references.first { $0.image == referenceImage }?.yaw ?? 0.0)
         let yawDiff = abs(liveYawCG - activeRefYaw)
@@ -104,7 +129,7 @@ enum FaceWarpCompositor {
 
         // 7. Warp reference -> live geometry at full live-frame resolution.
         let input = WarpPipeline.Input(referenceImage: referenceCG,
-                                       parameters: .init(sourcePoints: refLandmarks,
+                                       parameters: .init(sourcePoints: sourcePoints,
                                                          destinationPoints: adjustedLiveLandmarks),
                                        outputSize: liveSize)
         guard let warped = await Task.detached(operation: { WarpPipeline.run(input) }).value else {

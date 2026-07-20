@@ -34,6 +34,9 @@ struct WarpScreen: View {
     @State private var pendingUpdate = false
     @State private var showUploadError = false
     @State private var uploadError: (title: String, message: String)? = nil
+    /// Panel drag offset so the Blend Settings popup can be moved out of the way
+    /// of the live overlay (it otherwise sits over the face region).
+    @State private var panelOffset = CGSize.zero
 
     var body: some View {
         ZStack {
@@ -91,10 +94,25 @@ struct WarpScreen: View {
                 Spacer()
 
                 VStack(spacing: 12) {
-                    Text("Blend Settings")
-                        .font(.headline)
-                        .padding(.top, 4)
-                        .accessibilityLabel("Blend Settings Panel")
+                    // Drag handle: lets the user move the whole panel so it
+                    // stops blocking the live overlay / face region.
+                    HStack {
+                        Image(systemName: "line.horizontal.3")
+                            .foregroundColor(.secondary)
+                        Text("Blend Settings")
+                            .font(.headline)
+                        Spacer()
+                    }
+                    .padding(.top, 4)
+                    .contentShape(Rectangle())
+                    .accessibilityLabel("Blend Settings Panel")
+                    .accessibilityHint("Drag to move this panel out of the way")
+                    .gesture(DragGesture()
+                        .onChanged { value in
+                            panelOffset = CGSize(width: panelOffset.width + value.translation.width,
+                                                 height: panelOffset.height + value.translation.height)
+                        }
+                    )
 
                     Picker("Filter", selection: $selectedFilter) {
                         ForEach(FilterType.allCases) { filter in
@@ -212,6 +230,7 @@ struct WarpScreen: View {
                         .cornerRadius(16)
                 )
                 .shadow(radius: 10)
+                .offset(panelOffset)
                 .padding()
             }
         }

@@ -13,12 +13,16 @@ final class ReferencePhotoStore: ObservableObject {
         let faceRect: CGRect
         let landmarks: [CGPoint]
         let yaw: Float
+        let pose: HeadPose
     }
 
     @Published var image: NSImage?
     @Published var faceRect: CGRect?
     @Published var landmarks: [CGPoint]?
     @Published var references: [ReferenceAngle] = []
+    /// The observation used to build the currently-active reference (for pose
+    /// estimation of the reference face so the 3D delta can be computed).
+    @Published var currentReferenceObservation: VNFaceObservation?
 
     private let context = CIContext()
 
@@ -86,13 +90,15 @@ final class ReferencePhotoStore: ObservableObject {
                           height: bbox.height * height)
         let yaw = Self.calculateYaw(observation: observation)
 
-        let newRef = ReferenceAngle(image: img, faceRect: rect, landmarks: imageLandmarks, yaw: yaw)
+        let newRef = ReferenceAngle(image: img, faceRect: rect, landmarks: imageLandmarks, yaw: yaw,
+                                   pose: HeadPoseEstimator.estimate(observation) ?? HeadPose())
         references.removeAll { abs($0.yaw - yaw) < 0.15 }
         references.append(newRef)
 
         self.image = img
         self.faceRect = rect
         self.landmarks = imageLandmarks
+        self.currentReferenceObservation = observation
     }
 
     func updateFallback(from cgImage: CGImage) {
@@ -112,9 +118,10 @@ final class ReferencePhotoStore: ObservableObject {
             CGPoint(x: 0.65, y: 0.3)  // Mouth right
         ]
         
-        let newRef = ReferenceAngle(image: img, faceRect: rect, landmarks: fallbackPoints, yaw: 0.0)
+        let newRef = ReferenceAngle(image: img, faceRect: rect, landmarks: fallbackPoints, yaw: 0.0, pose: HeadPose())
         references.removeAll { abs($0.yaw) < 0.15 }
         references.append(newRef)
+        self.currentReferenceObservation = nil
         
         self.image = img
         self.faceRect = rect

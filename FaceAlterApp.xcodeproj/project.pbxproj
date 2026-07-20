@@ -22,6 +22,8 @@
 		000000000000000150000013 /* FaceBlendRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000041 /* FaceBlendRenderer.swift */; };
 		000000000000000150000014 /* VideoRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000042 /* VideoRecorder.swift */; };
 		000000000000000150000015 /* SendableFaceObservation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000043 /* SendableFaceObservation.swift */; };
+		000000000000000150000016 /* HeadPoseEstimator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000044 /* HeadPoseEstimator.swift */; };
+		000000000000000150000017 /* PoseTransformer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000045 /* PoseTransformer.swift */; };
 		000000000000000160000001 /* AppLoggerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000060 /* AppLoggerTests.swift */; };
 		000000000000000160000002 /* CameraModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000061 /* CameraModelTests.swift */; };
 		000000000000000160000003 /* FaceBlendRendererTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000062 /* FaceBlendRendererTests.swift */; };
@@ -40,6 +42,7 @@
 		000000000000000160000010 /* EndToEndRenderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000071 /* EndToEndRenderTests.swift */; };
 		000000000000000160000011 /* OrientationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000072 /* OrientationTests.swift */; };
 	000000000000000160000012 /* EmpiricalOrientationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000073 /* EmpiricalOrientationTests.swift */; };
+	000000000000000150000018 /* HeadPoseEstimatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000046 /* HeadPoseEstimatorTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -57,6 +60,8 @@
 		000000000000000000000041 /* FaceBlendRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceBlendRenderer.swift; sourceTree = "<group>"; };
 		000000000000000000000042 /* VideoRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoRecorder.swift; sourceTree = "<group>"; };
 		000000000000000000000043 /* SendableFaceObservation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SendableFaceObservation.swift; sourceTree = "<group>"; };
+	000000000000000000000044 /* HeadPoseEstimator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeadPoseEstimator.swift; sourceTree = "<group>"; };
+	000000000000000000000045 /* PoseTransformer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PoseTransformer.swift; sourceTree = "<group>"; };
 		000000000000000000000051 /* CameraView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraView.swift; sourceTree = "<group>"; };
 		000000000000000000000052 /* LandmarkOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LandmarkOverlay.swift; sourceTree = "<group>"; };
 		000000000000000000000120 /* FaceAlterApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FaceAlterApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -78,6 +83,7 @@
 		000000000000000000000071 /* EndToEndRenderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EndToEndRenderTests.swift; sourceTree = "<group>"; };
 		000000000000000000000072 /* OrientationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrientationTests.swift; sourceTree = "<group>"; };
 	000000000000000000000073 /* EmpiricalOrientationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmpiricalOrientationTests.swift; sourceTree = "<group>"; };
+	000000000000000000000046 /* HeadPoseEstimatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeadPoseEstimatorTests.swift; sourceTree = "<group>"; };
 		00000000000000000000006F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		000000000000000000000121 /* FaceAlterAppTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FaceAlterAppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -122,6 +128,8 @@
 				000000000000000000000041 /* FaceBlendRenderer.swift */,
 				000000000000000000000042 /* VideoRecorder.swift */,
 				000000000000000000000043 /* SendableFaceObservation.swift */,
+				000000000000000000000044 /* HeadPoseEstimator.swift */,
+				000000000000000000000045 /* PoseTransformer.swift */,
 				000000000000000000000050 /* Views */,
 			);
 			path = FaceAlterApp;
@@ -157,6 +165,7 @@
 				000000000000000000000071 /* EndToEndRenderTests.swift */,
 				000000000000000000000072 /* OrientationTests.swift */,
 			000000000000000000000073 /* EmpiricalOrientationTests.swift */,
+			000000000000000000000046 /* HeadPoseEstimatorTests.swift */,
 				00000000000000000000006F /* Info.plist */,
 			);
 			path = FaceAlterAppTests;
@@ -300,6 +309,8 @@
 				000000000000000150000013 /* FaceBlendRenderer.swift in Sources */,
 				000000000000000150000014 /* VideoRecorder.swift in Sources */,
 				000000000000000150000015 /* SendableFaceObservation.swift in Sources */,
+	000000000000000150000016 /* HeadPoseEstimator.swift in Sources */,
+	000000000000000150000017 /* PoseTransformer.swift in Sources */,
 			);
 		};
 		000000000000000121000000 /* Sources */ = {
@@ -321,6 +332,7 @@
 				000000000000000160000010 /* EndToEndRenderTests.swift in Sources */,
 				000000000000000160000011 /* OrientationTests.swift in Sources */,
 			000000000000000160000012 /* EmpiricalOrientationTests.swift in Sources */,
+		000000000000000150000018 /* HeadPoseEstimatorTests.swift in Sources */,
 			);
 		};
 /* End PBXSourcesBuildPhase section */

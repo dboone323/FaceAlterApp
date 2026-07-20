@@ -61,9 +61,9 @@ final class ReferencePhotoStoreTests: XCTestCase {
         let imgB = TestFactory.image(color: .green)
         let imgC = TestFactory.image(color: .blue)
         store.references = [
-            .init(image: imgA, faceRect: .zero, landmarks: [], yaw: -0.5),
-            .init(image: imgB, faceRect: .zero, landmarks: [], yaw: 0.0),
-            .init(image: imgC, faceRect: .zero, landmarks: [], yaw: 0.5)
+            .init(image: imgA, faceRect: .zero, landmarks: [], yaw: -0.5, pose: HeadPose()),
+            .init(image: imgB, faceRect: .zero, landmarks: [], yaw: 0.0, pose: HeadPose()),
+            .init(image: imgC, faceRect: .zero, landmarks: [], yaw: 0.5, pose: HeadPose())
         ]
 
         store.updateActiveReference(forLiveYaw: 0.45)
