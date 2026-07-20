@@ -19,6 +19,10 @@ struct FaceBlendSettings: Sendable {
     var brightness: CGFloat = 0
     var contrast: CGFloat = 1
     var temperature: CGFloat = 0
+    /// Optional on-device person-segmentation mask (grayscale, white = person).
+    /// When provided, the blend mask follows the real head/hair silhouette
+    /// instead of the bbox ellipse, killing the "pasted-on" sticker look.
+    var segmentationMask: CGImage? = nil
 }
 
 enum FaceBlendRenderer {
@@ -43,6 +47,19 @@ enum FaceBlendRenderer {
         // Phase 3 & 1: Generate feathered face mask with optional inner mouth cavity cutout
         let maskCG = featheredFaceMask(size: size, faceRect: faceRect, featherPoints: settings.edgeFeather, innerLips: innerLips)
         var maskCI = CIImage(cgImage: maskCG)
+
+        // Phase 3b: If an on-device person-segmentation mask is available, clip
+        // the feathered bbox mask to the real head/hair silhouette. This removes
+        // the oval "sticker" edge so the swapped face sits inside the actual
+        // head outline (realistic 3D-filter technique).
+        if let segCG = settings.segmentationMask {
+            let segCI = CIImage(cgImage: segCG).cropped(to: CGRect(origin: .zero, size: size))
+            // Grayscale person mask -> alpha; min() keeps the softer of the two
+            // so the feather falloff is preserved where the silhouette is wider.
+            let clipped = maskCI.applyingFilter("CIMinimumCompositing",
+                                                parameters: [kCIInputBackgroundImageKey: segCI])
+            maskCI = clipped
+        }
 
         // Phase 3: Poisson Blending Simulation via Localized Border Ring Color Matching
         let ringCG = borderRingMask(size: size, faceRect: faceRect, featherPoints: settings.edgeFeather)

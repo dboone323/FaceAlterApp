@@ -76,5 +76,6 @@ extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
     nonisolated func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         guard let detector = landmarkDetector else { return }
         detector.detect(sampleBuffer: sampleBuffer)
+        detector.updatePersonSegmentation(sampleBuffer: sampleBuffer)
     }
 }

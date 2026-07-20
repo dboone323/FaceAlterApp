@@ -1,0 +1,174 @@
+import CoreGraphics
+import simd
+
+/// Minimal but real 3D-morphable-style face model for RGB-only face filters.
+///
+/// Snap/ARKit get a true 3D mesh from a fitted 3DMM. On a plain macOS webcam we
+/// have no depth, so we build a *canonical* frontal mesh (a dense vertex grid
+/// with a convex z-bulge to fake facial roundness) in a normalized space, give
+/// every vertex a UV coordinate into the *reference face texture*, and then drive
+/// it with a 6-DoF pose (from `Face3DFitter`) through a real **perspective**
+/// camera. This replaces the 2D TPS warp for the overlay: the same texture now
+/// turns/nods/tilts with correct foreshortening instead of shearing in the plane.
+struct Face3DModel {
+
+    // MARK: - Math types
+
+    /// 3D point in the model's canonical (frontal, centered, y-up) space.
+    struct Vertex3D {
+        var x: Float
+        var y: Float
+        var z: Float
+    }
+
+    /// 6-DoF rigid pose: rotation (yaw/pitch/roll, radians) about the face
+    /// centroid + translation in normalized image units (x,y) + uniform scale.
+    struct Pose {
+        var yaw: Float = 0      // turn left/right
+        var pitch: Float = 0    // nod up/down
+        var roll: Float = 0     // tilt head
+        var tx: Float = 0       // translation x (normalized)
+        var ty: Float = 0       // translation y (normalized)
+        var scale: Float = 1    // uniform scale
+    }
+
+    // MARK: - Canonical mesh
+
+    /// Vertices in canonical space. x,y in roughly [-1,1]; z is a convex bulge
+    /// (paraboloid) so the projected face has real curvature/foreshortening.
+    let vertices: [Vertex3D]
+    /// UV coords per vertex, normalized [0,1] mapping into the *reference* image
+    /// face region (origin top-left for Core Graphics sampling).
+    let uvs: [CGPoint]
+    /// Triangle indices (3 per triangle).
+    let triangles: [UInt16]
+
+    private init(vertices: [Vertex3D], uvs: [CGPoint], triangles: [UInt16]) {
+        self.vertices = vertices
+        self.uvs = uvs
+        self.triangles = triangles
+    }
+
+    /// Builds a `cols x rows` frontal mesh spanning the unit face, with a convex
+    /// z-bulge and UVs that map the grid into the reference face rectangle.
+    /// - Parameters:
+    ///   - cols, rows: grid resolution (more = smoother silhouette).
+    ///   - faceRect: reference face rectangle in normalized image space (bottom-left
+    ///     origin, matching Vision landmarks) used to lay out the UVs.
+    static func make(cols: Int = 24, rows: Int = 28, faceRect: CGRect) -> Face3DModel {
+        var verts: [Vertex3D] = []
+        var uv: [CGPoint] = []
+        for r in 0..<rows {
+            for c in 0..<cols {
+                let u = Float(c) / Float(cols - 1)
+                let v = Float(r) / Float(rows - 1)
+                // Canonical x,y in [-1,1]; y-up.
+                let x = u * 2 - 1
+                let y = (1 - v) * 2 - 1
+                // Convex bulge: strongest at center, 0 at edges -> round face.
+                let r2 = x * x + y * y
+                let z = 0.35 * (1 - min(1, r2))
+                verts.append(Vertex3D(x: x, y: y, z: z))
+
+                // UV: map grid (u,v) into the reference face rectangle. Convert to
+                // top-left for Core Graphics by flipping v.
+                let uvx = faceRect.minX + CGFloat(u) * faceRect.width
+                let uvy = faceRect.minY + CGFloat(1 - v) * faceRect.height
+                uv.append(CGPoint(x: uvx, y: uvy))
+            }
+        }
+
+        var tris: [UInt16] = []
+        let stride = UInt16(cols)
+        for r in 0..<(rows - 1) {
+            for c in 0..<(cols - 1) {
+                let i = UInt16(r) * stride + UInt16(c)
+                let j = i + 1
+                let k = i + stride
+                let l = k + 1
+                tris.append(contentsOf: [i, k, j, j, k, l])
+            }
+        }
+        return Face3DModel(vertices: verts, uvs: uv, triangles: tris)
+    }
+
+    // MARK: - Perspective projection
+
+    /// Projects the (pose-transformed) canonical mesh into image pixel space
+    /// using a pinhole camera. Returns one `(x,y)` pixel point per vertex.
+    ///
+    /// Camera: fixed focal length `f` (in normalized half-height units), located
+    /// at distance `dist` on +Z looking toward origin. After applying the rigid
+    /// pose to each vertex, we divide by the rotated depth — this is the real
+    /// source of perspective foreshortening (near features enlarge, far shrink)
+    /// that a 2D TPS warp cannot reproduce.
+    /// - Parameters:
+    ///   - pose: rigid 6-DoF pose.
+    ///   - size: output image size in pixels.
+    ///   - f: focal length in normalized half-height units (e.g. 1.5 ≈ 50mm equiv).
+    ///   - dist: camera distance (normalized units).
+    func projectedPoints(pose: Pose, size: CGSize, f: Float = 1.5, dist: Float = 3.0) -> [CGPoint] {
+        let cs = cos(pose.yaw), sn = sin(pose.yaw)
+        let cp = cos(pose.pitch), sp = sin(pose.pitch)
+        let cr = cos(pose.roll), sr = sin(pose.roll)
+        let s = max(0.05, pose.scale)
+
+        let w = Float(size.width)
+        let h = Float(size.height)
+
+        return vertices.map { v in
+            // 1. Apply per-vertex scale (identity shape placeholder; extended later).
+            let x = v.x * s
+            let y = v.y * s
+            let z = v.z * s
+
+            // 2. Rotate yaw (about Y), pitch (about X), roll (about Z).
+            // yaw
+            let x1 = cs * x + sn * z
+            let z1 = -sn * x + cs * z
+            // pitch
+            let y1 = cp * y - sp * z1
+            let z2 = sp * y + cp * z1
+            // roll
+            let x2 = cr * x1 - sr * y1
+            let y2 = sr * x1 + cr * y1
+
+            // 3. Translate + push to camera distance.
+            let Xc = x2 + pose.tx
+            let Yc = y2 + pose.ty
+            let Zc = z2 + dist
+
+            // 4. Pinhole perspective divide. Note the y term is negated so the
+            // output lands in TOP-LEFT raster space (canonical +y = up maps to a
+            // smaller pixel row), matching WarpPipeline's upright output.
+            let px = (f * Xc / Zc) * 0.5 * h + 0.5 * w
+            let py = 0.5 * h - (f * Yc / Zc) * 0.5 * h
+            return CGPoint(x: CGFloat(px), y: CGFloat(py))
+        }
+    }
+
+    /// Projects a single canonical 3D point through the same pinhole camera as
+    /// `projectedPoints`, so the fitter can minimize anchor reprojection error.
+    static func project(_ v: Vertex3D, pose: Pose, size: CGSize, f: Float = 1.5, dist: Float = 3.0) -> CGPoint {
+        let cs = cos(pose.yaw), sn = sin(pose.yaw)
+        let cp = cos(pose.pitch), sp = sin(pose.pitch)
+        let cr = cos(pose.roll), sr = sin(pose.roll)
+        let s = max(0.05, pose.scale)
+        let w = Float(size.width)
+        let h = Float(size.height)
+
+        let x = v.x * s, y = v.y * s, z = v.z * s
+        let x1 = cs * x + sn * z
+        let z1 = -sn * x + cs * z
+        let y1 = cp * y - sp * z1
+        let z2 = sp * y + cp * z1
+        let x2 = cr * x1 - sr * y1
+        let y2 = sr * x1 + cr * y1
+        let Xc = x2 + pose.tx
+        let Yc = y2 + pose.ty
+        let Zc = z2 + dist
+        let px = (f * Xc / Zc) * 0.5 * h + 0.5 * w
+        let py = 0.5 * h - (f * Yc / Zc) * 0.5 * h
+        return CGPoint(x: CGFloat(px), y: CGFloat(py))
+    }
+}

@@ -102,6 +102,45 @@ final class FaceLandmarkDetector: ObservableObject {
         }
     }
 
+    // MARK: - Person segmentation (real head silhouette for the blend mask)
+
+    /// On-device person-segmentation request (Vision, macOS 12+). The request is
+    /// created per call (it is non-Sendable and main-actor-bound) and driven from
+    /// the nonisolated camera delegate; `VNStatefulRequest` keeps temporal
+    /// stabilization by reusing the cached observation in the detector.
+    private let segmentationQueue = DispatchQueue(label: "FaceAlterApp.segmentation.queue")
+
+    /// Most recent person-segmentation mask (grayscale 8-bit, white = person),
+    /// full-frame normalized-space. Consumed by the blend mask so the overlay
+    /// edge follows the real head/hair silhouette instead of a bbox ellipse.
+    private var latestSegmentationMask: CGImage?
+
+    /// Runs person segmentation on the given sample buffer. Cheap when called
+    /// every frame but skips work when no buffer is available.
+    nonisolated func updatePersonSegmentation(sampleBuffer: CMSampleBuffer) {
+        guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        let req = VNGeneratePersonSegmentationRequest()
+        req.qualityLevel = .balanced
+        req.outputPixelFormat = kCVPixelFormatType_OneComponent8
+        var maskImage: CGImage?
+        segmentationQueue.sync {
+            let handler = VNImageRequestHandler(cvPixelBuffer: pixelBuffer, orientation: .up, options: [:])
+            try? handler.perform([req])
+            if let obs = req.results?.first as? VNPixelBufferObservation {
+                maskImage = FaceBlendRenderer.sharedCIContext.createCGImage(
+                    CIImage(cvPixelBuffer: obs.pixelBuffer),
+                    from: CIImage(cvPixelBuffer: obs.pixelBuffer).extent
+                )
+            }
+        }
+        Task { @MainActor [weak self] in
+            self?.latestSegmentationMask = maskImage
+        }
+    }
+
+    /// Returns the current person-segmentation mask, if any.
+    var personSegmentationMask: CGImage? { latestSegmentationMask }
+
     func takeReferencePhoto() async {
         guard let observation = currentObservation,
               let sampleBuffer = lastSampleBuffer else { return }

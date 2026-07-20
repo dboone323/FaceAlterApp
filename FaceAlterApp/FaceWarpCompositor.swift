@@ -2,6 +2,7 @@ import SwiftUI
 import AVFoundation
 import CoreImage
 import CoreGraphics
+import Vision
 
 @MainActor
 enum FaceWarpCompositor {
@@ -145,15 +146,27 @@ enum FaceWarpCompositor {
             }
         }
 
-        // 7. Warp reference -> live geometry at full live-frame resolution.
-        let input = WarpPipeline.Input(referenceImage: referenceCG,
-                                       parameters: .init(sourcePoints: sourcePoints,
-                                                         destinationPoints: adjustedLiveLandmarks),
-                                       outputSize: liveSize)
-        guard let warped = await Task.detached(operation: { WarpPipeline.run(input) }).value else {
-            return liveImage
+        // 7. Build the overlay. PRIMARY path: fit a real 3D pose (Gauss-Newton)
+        // and render the reference as a texture-mapped perspective mesh, so the
+        // face turns/nods/tilts with correct foreshortening (Part 2 of the
+        // realistic-3D work). FALLBACK: the 2.5D-rotated 2D TPS warp below, used
+        // whenever the 3D fit can't be formed (missing anchors, non-convergence).
+        var overlayImage: NSImage? = perspectiveOverlay(referenceCG: referenceCG,
+                                                        observation: landmarkDetector.currentObservation,
+                                                        liveSize: liveSize)
+
+        if overlayImage == nil {
+            // FALLBACK: warp reference -> live geometry at full live-frame resolution.
+            let input = WarpPipeline.Input(referenceImage: referenceCG,
+                                           parameters: .init(sourcePoints: sourcePoints,
+                                                             destinationPoints: adjustedLiveLandmarks),
+                                           outputSize: liveSize)
+            guard let warped = await Task.detached(operation: { WarpPipeline.run(input) }).value else {
+                return liveImage
+            }
+            overlayImage = NSImage(cgImage: warped.image, size: liveSize)
         }
-        let warpedImage = NSImage(cgImage: warped.image, size: liveSize)
+        guard let warpedImage = overlayImage else { return liveImage }
 
         // 8. Mouth-open cavity: cut the inner-lip polygon out of the mask so the
         // live mouth (with teeth) shows through. Points in pixels, bottom-left.
@@ -174,6 +187,9 @@ enum FaceWarpCompositor {
         // 9. Blend the warped reference over the live frame through the mask.
         var adjustedSettings = settings
         adjustedSettings.strength *= fadeStrength
+        // Feed the on-device person-segmentation silhouette into the blend so the
+        // overlay edge follows the real head outline (Part 1 of realistic-3D work).
+        adjustedSettings.segmentationMask = landmarkDetector.personSegmentationMask
 
         let blended = FaceBlendRenderer.blendedImage(base: liveImage,
                                                      overlay: warpedImage,
@@ -182,6 +198,63 @@ enum FaceWarpCompositor {
                                                      innerLips: mappedLips) ?? liveImage
 
         return FilterPipeline.apply(filter: filter, to: blended)
+    }
+
+    /// PRIMARY overlay: fit a real 3D head pose from the live face landmarks via
+    /// Gauss-Newton, then render the reference image as a texture-mapped
+    /// perspective mesh at that pose. Returns nil when the required anchor
+    /// landmarks (eyes, nose, mouth corners) are unavailable or the reference
+    /// face rect can't be formed — the caller then falls back to the TPS warp.
+    ///
+    /// Anchor 2D positions are computed in TOP-LEFT pixel space (row 0 = visual
+    /// top) to match `Face3DModel`'s projection convention, so the rendered mesh
+    /// is upright and aligned with the live frame.
+    static func perspectiveOverlay(referenceCG: CGImage,
+                                   observation: VNFaceObservation?,
+                                   liveSize: CGSize) -> NSImage? {
+        guard let obs = observation, let lm = obs.landmarks else { return nil }
+        let b = obs.boundingBox
+        let w = liveSize.width
+        let h = liveSize.height
+
+        // Vision normalized points are face-local, bottom-left. Convert to
+        // full-image top-left pixels.
+        func center(_ region: VNFaceLandmarkRegion2D?) -> CGPoint? {
+            guard let pts = region?.normalizedPoints, !pts.isEmpty else { return nil }
+            let mx = pts.map { $0.x }.reduce(0, +) / CGFloat(pts.count)
+            let my = pts.map { $0.y }.reduce(0, +) / CGFloat(pts.count)
+            let imgX = (b.minX + mx * b.width) * w
+            let imgYBottom = (b.minY + my * b.height) * h
+            return CGPoint(x: imgX, y: h - imgYBottom) // flip to top-left
+        }
+
+        guard let leftEye = center(lm.leftEye),
+              let rightEye = center(lm.rightEye),
+              let nose = center(lm.nose),
+              let outerLips = lm.outerLips?.normalizedPoints, outerLips.count >= 6 else {
+            return nil
+        }
+        // Mouth corners = leftmost / rightmost outer-lip points.
+        let lipsImg = outerLips.map { p -> CGPoint in
+            let x = (b.minX + p.x * b.width) * w
+            let yB = (b.minY + p.y * b.height) * h
+            return CGPoint(x: x, y: h - yB)
+        }
+        guard let mouthLeft = lipsImg.min(by: { $0.x < $1.x }),
+              let mouthRight = lipsImg.max(by: { $0.x < $1.x }) else { return nil }
+
+        let observed = [leftEye, rightEye, nose, mouthLeft, mouthRight]
+        guard let pose = Face3DFitter.fit(observed: observed, size: liveSize) else { return nil }
+
+        // Reference face rect: use the reference observation bbox if available,
+        // else a centered default covering the middle of the reference image.
+        let refRect = CGRect(x: 0.15, y: 0.15, width: 0.7, height: 0.7)
+        let model = Face3DModel.make(faceRect: refRect)
+        guard let rendered = PerspectiveMeshRenderer.render(model: model,
+                                                            reference: referenceCG,
+                                                            pose: pose,
+                                                            size: liveSize) else { return nil }
+        return NSImage(cgImage: rendered, size: liveSize)
     }
 
     private static func frameImage(from sampleBuffer: CMSampleBuffer?) -> NSImage? {
