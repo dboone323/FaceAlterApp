@@ -78,7 +78,7 @@ struct ContentView: View {
 
                         HStack {
                             Button {
-                                landmarkDetector.takeReferencePhoto()
+                                Task { await landmarkDetector.takeReferencePhoto() }
                             } label: {
                                 Label("Take Reference", systemImage: "person.crop.circle")
                             }
@@ -197,19 +197,21 @@ struct ContentView: View {
     }
 
     nonisolated private func detectLandmarks(in cgImage: CGImage, referencePhotoStore: ReferencePhotoStore) {
-        let request = VNDetectFaceLandmarksRequest { request, error in
+        let request = VNDetectFaceLandmarksRequest { [self] request, error in
             if let error = error {
                 AppLogger.logError(AppLogger.photoProcessing, category: "landmarkDetection", message: "Face landmark detection failed", error: error)
                 Task { @MainActor in
-                    referencePhotoStore.updateFallback(from: cgImage)
+                    self.reportUploadFailure(title: "Detection Error",
+                                              message: "Face detection failed for this image: \(error.localizedDescription). Pick a clear, frontal, unobstructed face photo.")
                 }
                 return
             }
-            
+
             guard let observation = (request.results as? [VNFaceObservation])?.first else {
-                AppLogger.logWarning(AppLogger.photoProcessing, message: "No face detected in image, using fallback")
+                AppLogger.logWarning(AppLogger.photoProcessing, message: "No face detected in image")
                 Task { @MainActor in
-                    referencePhotoStore.updateFallback(from: cgImage)
+                    self.reportUploadFailure(title: "No Face Found",
+                                              message: "No face was detected in that image. The upload was not added as a reference. Use a clear, well-lit, frontal photo with no obstructions (sunglasses, masks, heavy profile angles).")
                 }
                 return
             }
@@ -226,6 +228,15 @@ struct ContentView: View {
         } catch {
             AppLogger.logError(AppLogger.photoProcessing, category: "requestExecution", message: "Failed to execute landmark detection request", error: error)
         }
+    }
+
+    /// Surfaces a clear error when an uploaded reference photo can't be used, so
+    /// the user is told instead of silently getting a garbage warp. Does NOT add
+    /// a fallback reference (unlike the live-camera path, where a missing
+    /// detection is acceptable).
+    @MainActor private func reportUploadFailure(title: String, message: String) {
+        self.errorAlert = (title: title, message: message)
+        self.showErrorAlert = true
     }
 
     private func toggleVideoRecording() {

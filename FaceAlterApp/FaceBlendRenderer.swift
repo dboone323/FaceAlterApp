@@ -251,42 +251,32 @@ enum FaceBlendRenderer {
     }
 
     private static func applyBlend(base: CIImage, overlay: CIImage, mask: CIImage, mode: FaceBlendMode) -> CIImage {
+        // CIBlendWithMask has no blend-mode parameter. To honor the selected
+        // mode we first combine overlay+base with the matching blend-mode filter,
+        // then composite that result over the base through the feathered mask.
+        let combined: CIImage
         switch mode {
         case .normal:
-            return overlay.applyingFilter("CIBlendWithMask",
-                                          parameters: [
-                                            "inputBackgroundImage": base,
-                                            "inputMaskImage": mask
-                                          ])
+            combined = overlay
         case .multiply:
-            return overlay.applyingFilter("CIBlendWithMask",
-                                          parameters: [
-                                            "inputBackgroundImage": base,
-                                            "inputMaskImage": mask,
-                                            "inputMode": "multiply"
-                                          ])
+            combined = overlay.applyingFilter("CIMultiplyBlendMode",
+                                              parameters: [kCIInputBackgroundImageKey: base])
         case .screen:
-            return overlay.applyingFilter("CIBlendWithMask",
-                                          parameters: [
-                                            "inputBackgroundImage": base,
-                                            "inputMaskImage": mask,
-                                            "inputMode": "screen"
-                                          ])
+            combined = overlay.applyingFilter("CIScreenBlendMode",
+                                              parameters: [kCIInputBackgroundImageKey: base])
         case .softLight:
-            return overlay.applyingFilter("CIBlendWithMask",
-                                          parameters: [
-                                            "inputBackgroundImage": base,
-                                            "inputMaskImage": mask,
-                                            "inputMode": "softLight"
-                                          ])
+            combined = overlay.applyingFilter("CISoftLightBlendMode",
+                                              parameters: [kCIInputBackgroundImageKey: base])
         case .overlay:
-            return overlay.applyingFilter("CIBlendWithMask",
-                                          parameters: [
-                                            "inputBackgroundImage": base,
-                                            "inputMaskImage": mask,
-                                            "inputMode": "overlay"
-                                          ])
+            combined = overlay.applyingFilter("CIOverlayBlendMode",
+                                              parameters: [kCIInputBackgroundImageKey: base])
         }
+
+        return combined.applyingFilter("CIBlendWithMask",
+                                       parameters: [
+                                        "inputBackgroundImage": base,
+                                        "inputMaskImage": mask
+                                       ])
     }
 
     private static func boxBlur(cgImage: CGImage, radius: Int) -> CGImage {

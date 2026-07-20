@@ -3,6 +3,7 @@ build.log
 *.log
 DerivedData/
 **/*DerivedData/
+build/
 *.xcworkspace
 **/*.xcworkspace/
 xcuserdata/

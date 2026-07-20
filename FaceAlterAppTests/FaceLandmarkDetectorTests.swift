@@ -1,0 +1,94 @@
+import XCTest
+import AVFoundation
+import CoreMedia
+import Vision
+@testable import FaceAlterApp
+
+/// Real tests for FaceLandmarkDetector (@MainActor). The detector's `detect`
+/// runs real Vision against a real CMSampleBuffer; async state propagation is
+/// verified. Recording lifecycle drives the real VideoRecorder actor.
+@MainActor
+final class FaceLandmarkDetectorTests: XCTestCase {
+
+    func testInitialState() {
+        let d = FaceLandmarkDetector()
+        XCTAssertNil(d.landmarkPoints)
+        XCTAssertNil(d.currentObservation)
+        XCTAssertNil(d.lastSampleBuffer)
+        XCTAssertEqual(d.currentYaw, 0)
+        XCTAssertFalse(d.isRecordingVideo)
+        XCTAssertNil(d.savedVideoURL)
+        XCTAssertEqual(d.desiredStyle, .none)
+    }
+
+    func testInitWithReferenceStore() {
+        let store = ReferencePhotoStore()
+        let d = FaceLandmarkDetector(referencePhotoStore: store)
+        XCTAssertTrue(d.referencePhotoStore === store)
+    }
+
+    func testDesiredStyleIsSettable() {
+        let d = FaceLandmarkDetector()
+        d.desiredStyle = .blur
+        XCTAssertEqual(d.desiredStyle, .blur)
+    }
+
+    func testDetectOnSolidFrameUpdatesBufferWithoutCrash() async {
+        let d = FaceLandmarkDetector()
+        let buffer = TestFactory.sampleBuffer(width: 64, height: 64)
+
+        // detect() bridges results back to the main actor via a Task; run it and
+        // then yield so that Task can land.
+        d.detect(sampleBuffer: buffer)
+
+        // Poll the main actor a few times for the async update to arrive.
+        var landed = false
+        for _ in 0..<20 {
+            try? await Task.sleep(nanoseconds: 20_000_000)
+            if d.lastSampleBuffer != nil { landed = true; break }
+        }
+        XCTAssertTrue(landed, "detect() should publish the sample buffer on the main actor")
+        // A synthetic solid frame contains no face -> no landmark points.
+        XCTAssertNil(d.landmarkPoints)
+        XCTAssertEqual(d.currentYaw, 0)
+    }
+
+    func testTakeReferencePhotoWithoutFrameIsNoOp() async {
+        let store = ReferencePhotoStore()
+        let d = FaceLandmarkDetector(referencePhotoStore: store)
+        // No currentObservation/lastSampleBuffer set -> guard returns early.
+        await d.takeReferencePhoto()
+        XCTAssertTrue(store.references.isEmpty)
+    }
+
+    func testVideoRecordingLifecycleFlags() async {
+        let d = FaceLandmarkDetector()
+        XCTAssertFalse(d.isRecordingVideo)
+
+        d.startVideoRecording()
+        XCTAssertTrue(d.isRecordingVideo)
+
+        // Starting again while recording must not create a second recorder.
+        d.startVideoRecording()
+        XCTAssertTrue(d.isRecordingVideo)
+
+        // Record a real frame through the running recorder.
+        await d.recordFrame(TestFactory.image(width: 64, height: 64))
+
+        await d.stopVideoRecording()
+        XCTAssertFalse(d.isRecordingVideo)
+    }
+
+    func testStopVideoRecordingWithoutStartIsSafe() async {
+        let d = FaceLandmarkDetector()
+        await d.stopVideoRecording()
+        XCTAssertFalse(d.isRecordingVideo)
+    }
+
+    func testRecordFrameWithoutActiveRecorderIsSafe() async {
+        let d = FaceLandmarkDetector()
+        // No active recorder -> guard drops the frame silently.
+        await d.recordFrame(TestFactory.image(width: 32, height: 32))
+        XCTAssertFalse(d.isRecordingVideo)
+    }
+}

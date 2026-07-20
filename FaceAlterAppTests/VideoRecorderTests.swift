@@ -1,20 +1,66 @@
 import XCTest
+import AVFoundation
+import CoreMedia
 @testable import FaceAlterApp
 
+/// Real tests for the VideoRecorder actor. These write to a genuine temporary
+/// mp4 via AVAssetWriter and append real frames — no mocking of AVFoundation.
 final class VideoRecorderTests: XCTestCase {
-    func testCreatePixelBufferReturnsBufferForValidImage() {
-        let recorder = VideoRecorder()
-        let image = NSImage(size: CGSize(width: 64, height: 64))
-        image.lockFocus()
-        NSColor.red.setFill()
-        NSRect(origin: .zero, size: image.size).fill()
-        image.unlockFocus()
 
-        guard let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
-            return XCTFail("Unable to create cgImage")
+    func testStartAppendStopWritesPlayableFile() async throws {
+        let recorder = VideoRecorder()
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("VRTest_\(UUID().uuidString).mp4")
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        await recorder.start(outputURL: url, size: CGSize(width: 64, height: 64))
+
+        // Append several real frames at increasing timestamps.
+        let frame = TestFactory.cgImage(width: 64, height: 64, color: .cyan)
+        for i in 0..<10 {
+            let t = CMTime(value: CMTimeValue(i), timescale: 30)
+            await recorder.append(image: frame, at: t)
         }
 
-        let buffer = recorder.createPixelBuffer(from: cgImage)
-        XCTAssertNotNil(buffer)
+        await recorder.stop()
+
+        // The writer must have produced a real, non-empty file that AVAsset can read.
+        XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
+        let attrs = try FileManager.default.attributesOfItem(atPath: url.path)
+        let size = (attrs[.size] as? Int) ?? 0
+        XCTAssertGreaterThan(size, 0, "recorded mp4 should not be empty")
+
+        let asset = AVURLAsset(url: url)
+        let tracks = try await asset.loadTracks(withMediaType: .video)
+        XCTAssertFalse(tracks.isEmpty, "recorded mp4 should contain a video track")
+    }
+
+    func testDoubleStartIsIgnored() async throws {
+        let recorder = VideoRecorder()
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("VRTest_\(UUID().uuidString).mp4")
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        await recorder.start(outputURL: url, size: CGSize(width: 48, height: 48))
+        // Second start while already recording must be a no-op (guard path).
+        await recorder.start(outputURL: url, size: CGSize(width: 48, height: 48))
+        let frame = TestFactory.cgImage(width: 48, height: 48)
+        await recorder.append(image: frame, at: .zero)
+        await recorder.stop()
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
+    }
+
+    func testStopWithoutStartIsSafe() async {
+        let recorder = VideoRecorder()
+        // Stop before start must not crash and must return cleanly.
+        await recorder.stop()
+    }
+
+    func testAppendBeforeStartIsSafe() async {
+        let recorder = VideoRecorder()
+        let frame = TestFactory.cgImage(width: 32, height: 32)
+        // Append before start: guard should drop it silently.
+        await recorder.append(image: frame, at: .zero)
     }
 }

@@ -6,10 +6,7 @@ import Metal
 import simd
 import os.log
 
-final class WarpPipeline: ObservableObject {
-    @MainActor @Published private(set) var isProcessing = false
-    @MainActor @Published var lastWarpedImage: CIImage?
-    @MainActor @Published var lastError: String?
+final class WarpPipeline {
 
     struct Input: Sendable {
         let referenceImage: CGImage?
@@ -256,44 +253,5 @@ final class WarpPipeline: ObservableObject {
         
         AppLogger.warping.debug("Warp computation succeeded")
         return Output(image: warpedCGImage)
-    }
-
-    @MainActor private let context = CIContext()
-
-    @MainActor func run() async {
-        guard !isProcessing else { return }
-        isProcessing = true
-        defer { isProcessing = false }
-
-        lastWarpedImage = nil
-        try? await Task.sleep(nanoseconds: 5_000_000_000)
-        lastWarpedImage = placeholderWarp()
-    }
-
-    @MainActor private func placeholderWarp() -> CIImage {
-        let size = CGSize(width: 640, height: 480)
-        let colorSpace = CGColorSpaceCreateDeviceRGB()
-        let bitmapInfo = CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue)
-        guard let context = CGContext(
-            data: nil,
-            width: Int(size.width),
-            height: Int(size.height),
-            bitsPerComponent: 8,
-            bytesPerRow: 0,
-            space: colorSpace,
-            bitmapInfo: bitmapInfo.rawValue
-        ) else {
-            AppLogger.logWarning(AppLogger.warping, message: "Failed to create CGContext for placeholder")
-            return CIImage(color: .white).cropped(to: CGRect(origin: .zero, size: size))
-        }
-
-        context.setFillColor(NSColor.lightGray.cgColor)
-        context.fill(CGRect(origin: .zero, size: size))
-
-        guard let cgImage = context.makeImage() else {
-            AppLogger.logWarning(AppLogger.warping, message: "Failed to create CGImage for placeholder")
-            return CIImage(color: .white).cropped(to: CGRect(origin: .zero, size: size))
-        }
-        return CIImage(cgImage: cgImage)
     }
 }

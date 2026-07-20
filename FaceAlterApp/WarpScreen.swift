@@ -4,6 +4,7 @@ import CoreImage
 import CoreGraphics
 import AppKit
 import UniformTypeIdentifiers
+import Vision
 
 struct VisualEffectView: NSViewRepresentable {
     let material: NSVisualEffectView.Material
@@ -31,6 +32,8 @@ struct WarpScreen: View {
     @State private var blendedImage: NSImage?
     @State private var isProcessing = false
     @State private var pendingUpdate = false
+    @State private var showUploadError = false
+    @State private var uploadError: (title: String, message: String)? = nil
 
     var body: some View {
         ZStack {
@@ -60,6 +63,15 @@ struct WarpScreen: View {
                     .buttonStyle(.bordered)
                     .accessibilityLabel("Back")
                     .accessibilityHint("Close the warp screen and return to the camera view")
+
+                    Button {
+                        chooseReferencePhoto()
+                    } label: {
+                        Label("Upload Reference", systemImage: "photo.on.rectangle")
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityLabel("Upload Reference Photo")
+                    .accessibilityHint("Select a photo from disk to use as the warp reference on this screen")
 
                     Spacer()
 
@@ -107,7 +119,7 @@ struct WarpScreen: View {
                             Spacer()
                             Text(String(format: "%.2f", settings.strength))
                         }
-                        Slider(value: $settings.strength, in: 0...1)
+                        Slider(value: $settings.strength, in: 0.0...1.0)
                             .accessibilityLabel("Blend Strength")
                             .accessibilityValue(String(format: "%.2f", settings.strength))
                             .accessibilityHint("Adjust the blend strength from 0 to 1")
@@ -119,7 +131,7 @@ struct WarpScreen: View {
                             Spacer()
                             Text(String(format: "%.0f px", settings.edgeFeather))
                         }
-                        Slider(value: $settings.edgeFeather, in: 0...50)
+                        Slider(value: $settings.edgeFeather, in: 0.0...50.0)
                             .accessibilityLabel("Edge Feather")
                             .accessibilityValue(String(format: "%.0f pixels", settings.edgeFeather))
                             .accessibilityHint("Adjust edge feathering from 0 to 50 pixels")
@@ -155,7 +167,7 @@ struct WarpScreen: View {
                             Spacer()
                             Text(String(format: "%+.2f", settings.temperature))
                         }
-                        Slider(value: $settings.temperature, in: -1...1)
+                        Slider(value: $settings.temperature, in: -1.0...1.0)
                             .accessibilityLabel("Color Temperature")
                             .accessibilityValue(String(format: "%+.2f", settings.temperature))
                             .accessibilityHint("Adjust color temperature from -1 (cool) to 1 (warm)")
@@ -190,8 +202,8 @@ struct WarpScreen: View {
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.large)
-                    .accessibilityLabel(isRecordingVideo ? "Stop Video Recording" : "Start Video Recording")
-                    .accessibilityHint(isRecordingVideo ? "Stop recording video of the warped face" : "Start recording video of the warped face")
+                    .accessibilityLabel(landmarkDetector.isRecordingVideo ? "Stop Video Recording" : "Start Video Recording")
+                    .accessibilityHint(landmarkDetector.isRecordingVideo ? "Stop recording video of the warped face" : "Start recording video of the warped face")
                 }
                 .padding()
                 .frame(width: 260)
@@ -202,6 +214,14 @@ struct WarpScreen: View {
                 .shadow(radius: 10)
                 .padding()
             }
+        }
+        .alert(isPresented: $showUploadError) {
+            if let error = uploadError {
+                return Alert(title: Text(error.title),
+                             message: Text(error.message),
+                             dismissButton: .default(Text("OK")))
+            }
+            return Alert(title: Text("Error"), message: Text("Unknown error"))
         }
         .task {
             await updateBlend()
@@ -285,6 +305,57 @@ struct WarpScreen: View {
                     return
                 }
                 try? pngData.write(to: url)
+            }
+        }
+    }
+
+    private func chooseReferencePhoto() {
+        let openPanel = NSOpenPanel()
+        openPanel.allowedContentTypes = [.image]
+        openPanel.allowsMultipleSelection = false
+        openPanel.canChooseDirectories = false
+        openPanel.begin { response in
+            if response == .OK, let url = openPanel.url {
+                self.processReferencePhoto(at: url)
+            }
+        }
+    }
+
+    private func processReferencePhoto(at url: URL) {
+        guard let nsImage = NSImage(contentsOf: url),
+              let cgImage = nsImage.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+            uploadError = (title: "Load Error",
+                           message: "Could not load that image file. Use a standard PNG or JPEG photo.")
+            showUploadError = true
+            return
+        }
+
+        Task.detached(priority: .userInitiated) {
+            let request = VNDetectFaceLandmarksRequest()
+            let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
+            do {
+                try handler.perform([request])
+            } catch {
+                await MainActor.run {
+                    self.uploadError = (title: "Detection Error",
+                                        message: "Face detection failed for this image: \(error.localizedDescription).")
+                    self.showUploadError = true
+                }
+                return
+            }
+
+            guard let observation = (request.results as? [VNFaceObservation])?.first else {
+                await MainActor.run {
+                    self.uploadError = (title: "No Face Found",
+                                        message: "No face was detected in that image, so it was not added as a reference. Use a clear, well-lit, frontal photo with no obstructions (sunglasses, masks, heavy profile angles).")
+                    self.showUploadError = true
+                }
+                return
+            }
+
+            let sendableObservation = SendableFaceObservation(observation: observation)
+            await MainActor.run {
+                self.referencePhotoStore.update(from: cgImage, observation: sendableObservation.observation)
             }
         }
     }

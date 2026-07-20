@@ -10,8 +10,7 @@ final class CameraModel: NSObject, ObservableObject {
     private nonisolated(unsafe) weak var landmarkDetector: FaceLandmarkDetector?
 
     func start() {
-        let queue = sessionQueue
-        queue.async { [weak self] in
+        sessionQueue.async { [weak self] in
             guard let self else { return }
             self.configureSession()
             self.session.startRunning()
@@ -68,7 +67,7 @@ final class CameraModel: NSObject, ObservableObject {
 }
 
 extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
-    nonisolated func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
+    nonisolated(unsafe) func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         guard let detector = landmarkDetector else { return }
         detector.detect(sampleBuffer: sampleBuffer)
     }

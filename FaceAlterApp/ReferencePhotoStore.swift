@@ -22,8 +22,9 @@ final class ReferencePhotoStore: ObservableObject {
 
     private let context = CIContext()
 
-    nonisolated static func calculateYaw(observation: VNFaceObservation) -> Float {
-        guard let noseBridge = observation.landmarks?.medianLine?.normalizedPoints,
+    nonisolated static func calculateYaw(observation: VNFaceObservation?) -> Float {
+        guard let observation,
+              let noseBridge = observation.landmarks?.medianLine?.normalizedPoints,
               let leftEye = observation.landmarks?.leftEye?.normalizedPoints,
               let rightEye = observation.landmarks?.rightEye?.normalizedPoints,
               let noseBridgeMid = noseBridge.first,

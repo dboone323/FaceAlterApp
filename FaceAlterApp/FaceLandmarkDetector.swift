@@ -1,3 +1,4 @@
+import AppKit
 import AVFoundation
 import CoreImage
 import Vision
@@ -10,6 +11,7 @@ final class FaceLandmarkDetector: ObservableObject {
     @Published var currentYaw: Float = 0
     @Published var isRecordingVideo = false
     @Published var savedVideoURL: URL?
+    @Published var desiredStyle: FilterType = .none
 
     weak var cameraModel: CameraModel?
     weak var referencePhotoStore: ReferencePhotoStore?
@@ -20,42 +22,45 @@ final class FaceLandmarkDetector: ObservableObject {
 
     private let visionQueue = DispatchQueue(label: "FaceAlterApp.vision.queue")
 
+    /// Called from the nonisolated `AVCaptureVideoDataOutput` sample-buffer
+    /// delegate on a background queue. Vision work runs synchronously on a
+    /// serial queue, then only lightweight, `Sendable` values are bridged back
+    /// to the main actor.
     nonisolated func detect(sampleBuffer: CMSampleBuffer) {
         guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
 
         let request = VNDetectFaceLandmarksRequest()
         let handler = VNImageRequestHandler(cvPixelBuffer: pixelBuffer, orientation: .up, options: [:])
 
+        var localObservation: VNFaceObservation?
+        var localPoints: [CGPoint] = []
+        var localYaw: Float = 0
+
         visionQueue.sync {
             try? handler.perform([request])
+            localObservation = request.results?.first as? VNFaceObservation
+            localPoints = localObservation?.landmarks?.allPoints?.normalizedPoints ?? []
+            localYaw = ReferencePhotoStore.calculateYaw(observation: localObservation)
         }
 
-        guard let observation = request.results?.first as? VNFaceObservation else {
-            Task { @MainActor in
-                self.landmarkPoints = nil
-                self.currentObservation = nil
-                self.currentYaw = 0
-            }
-            return
-        }
+        let sendable = localObservation.map { SendableFaceObservation(observation: $0) }
+        let sendableBuffer = SendableSampleBuffer(buffer: sampleBuffer)
+        let points = localPoints
+        let yaw = localYaw
 
-        var points: [CGPoint] = []
-        if let allPoints = observation.landmarks?.allPoints {
-            points = allPoints.normalizedPoints
-        }
-
-        let yaw = ReferencePhotoStore.calculateYaw(observation: observation)
-        Task { @MainActor in
-            self.currentObservation = observation
-            self.landmarkPoints = points
-            self.lastSampleBuffer = sampleBuffer
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            self.currentObservation = sendable?.observation
+            self.landmarkPoints = points.isEmpty ? nil : points
+            self.lastSampleBuffer = sendableBuffer.buffer
             self.currentYaw = yaw
         }
     }
 
-    func takeReferencePhoto() {
-        guard let observation = currentObservation, let sampleBuffer = lastSampleBuffer else { return }
-        referencePhotoStore?.update(from: sampleBuffer, observation: observation)
+    func takeReferencePhoto() async {
+        guard let observation = currentObservation,
+              let sampleBuffer = lastSampleBuffer else { return }
+        await referencePhotoStore?.update(from: sampleBuffer, observation: observation)
     }
 
     private var videoRecorder: VideoRecorder?
@@ -64,8 +69,12 @@ final class FaceLandmarkDetector: ObservableObject {
     func startVideoRecording() {
         guard videoRecorder == nil else { return }
         let recorder = VideoRecorder()
-        self.recordStartTime = CMTime(value: Date().timeIntervalSince1970 * 1000, timescale: 1000)
+        self.recordStartTime = CMTime(
+            value: CMTimeValue(Date().timeIntervalSince1970 * 1_000_000_000),
+            timescale: 1_000_000_000
+        )
         self.videoRecorder = recorder
+        self.isRecordingVideo = true
         Task {
             await recorder.start(
                 outputURL: FileManager.default.temporaryDirectory.appendingPathComponent("FaceWarp_\(UUID().uuidString).mp4"),
@@ -75,15 +84,28 @@ final class FaceLandmarkDetector: ObservableObject {
     }
 
     func recordFrame(_ image: NSImage) async {
-        guard let recorder = videoRecorder,
-              let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return }
-        let time = recordStartTime.map { CMTime(value: Date().timeIntervalSince1970 * 1000, timescale: 1000) } ?? .zero
+        guard let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return }
+        let time: CMTime
+        if let start = recordStartTime {
+            time = CMTime(
+                value: CMTimeValue(Date().timeIntervalSince1970 * 1_000_000_000),
+                timescale: 1_000_000_000
+            ) - start
+        } else {
+            recordStartTime = CMTime(
+                value: CMTimeValue(Date().timeIntervalSince1970 * 1_000_000_000),
+                timescale: 1_000_000_000
+            )
+            time = .zero
+        }
+        guard let recorder = videoRecorder else { return }
         await recorder.append(image: cgImage, at: time)
     }
 
     func stopVideoRecording() async {
         guard let recorder = videoRecorder else { return }
         self.videoRecorder = nil
+        self.isRecordingVideo = false
         await recorder.stop()
     }
 }
