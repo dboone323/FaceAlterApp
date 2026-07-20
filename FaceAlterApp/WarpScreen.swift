@@ -344,7 +344,7 @@ struct WarpScreen: View {
                 return
             }
 
-            guard let observation = (request.results as? [VNFaceObservation])?.first else {
+            guard let observation = request.results?.first else {
                 await MainActor.run {
                     self.uploadError = (title: "No Face Found",
                                         message: "No face was detected in that image, so it was not added as a reference. Use a clear, well-lit, frontal photo with no obstructions (sunglasses, masks, heavy profile angles).")

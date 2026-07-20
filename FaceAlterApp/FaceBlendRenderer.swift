@@ -37,7 +37,7 @@ enum FaceBlendRenderer {
         let size = base.size
         let context = sharedCIContext
 
-        var baseCI = CIImage(cgImage: baseCG)
+        let baseCI = CIImage(cgImage: baseCG)
         var overlayCI = CIImage(cgImage: overlayCG)
         
         // Phase 3 & 1: Generate feathered face mask with optional inner mouth cavity cutout
@@ -173,7 +173,7 @@ enum FaceBlendRenderer {
         }
 
         var colorDr = baseMean.red - overlayMean.red
-        var colorDg = baseMean.green - overlayMean.green
+        let colorDg = baseMean.green - overlayMean.green
         var colorDb = baseMean.blue - overlayMean.blue
 
         if abs(settings.temperature) > 0.01 {
@@ -286,13 +286,15 @@ enum FaceBlendRenderer {
             return cgImage
         }
         let colorSpace = cgImage.colorSpace ?? CGColorSpaceCreateDeviceRGB()
-        guard let context = CGContext(data: nil,
-                                      width: width,
-                                      height: height,
-                                      bitsPerComponent: cgImage.bitsPerComponent,
-                                      bytesPerRow: 0,
-                                      space: colorSpace,
-                                      bitmapInfo: cgImage.bitmapInfo.rawValue) else {
+        // Validate that a bitmap context can be created for this image's
+        // color space / pixel layout before running the CI blur path.
+        guard CGContext(data: nil,
+                        width: width,
+                        height: height,
+                        bitsPerComponent: cgImage.bitsPerComponent,
+                        bytesPerRow: 0,
+                        space: colorSpace,
+                        bitmapInfo: cgImage.bitmapInfo.rawValue) != nil else {
             return cgImage
         }
 

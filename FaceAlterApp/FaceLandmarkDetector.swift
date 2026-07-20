@@ -60,7 +60,7 @@ final class FaceLandmarkDetector: ObservableObject {
     func takeReferencePhoto() async {
         guard let observation = currentObservation,
               let sampleBuffer = lastSampleBuffer else { return }
-        await referencePhotoStore?.update(from: sampleBuffer, observation: observation)
+        referencePhotoStore?.update(from: sampleBuffer, observation: observation)
     }
 
     private var videoRecorder: VideoRecorder?

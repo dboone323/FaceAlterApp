@@ -3,7 +3,13 @@ import CoreImage
 import Vision
 import os.log
 
-final class CameraModel: NSObject, ObservableObject {
+/// AVCapture session owner. Thread-safety is managed explicitly: session
+/// configuration/start runs only on the serial `sessionQueue`, the sample-buffer
+/// delegate runs on its own dedicated queue, and `landmarkDetector` is a
+/// `nonisolated(unsafe)` weak reference set from the main actor. Given this
+/// self-managed synchronization, the type is safe to hand to `@Sendable`
+/// closures (e.g. `DispatchQueue.async`), hence `@unchecked Sendable`.
+final class CameraModel: NSObject, ObservableObject, @unchecked Sendable {
     let session = AVCaptureSession()
     private let sessionQueue = DispatchQueue(label: "FaceAlterApp.camera.session")
     private var hasConfigured = false
@@ -67,7 +73,7 @@ final class CameraModel: NSObject, ObservableObject {
 }
 
 extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
-    nonisolated(unsafe) func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
+    nonisolated func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         guard let detector = landmarkDetector else { return }
         detector.detect(sampleBuffer: sampleBuffer)
     }
