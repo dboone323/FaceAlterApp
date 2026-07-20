@@ -47,6 +47,38 @@ final class PerspectiveEvidenceTests: XCTestCase {
         XCTAssertGreaterThan(frac, 0.03, "3D overlay must paint >3% of the frame (a face-sized region); got \(frac)")
     }
 
+    /// Evidence test for the open-mouth interior: render the reference mesh with
+    /// mouthOpen=1 and confirm the interior shell (teeth/cavity/tongue) paints a
+    /// visible region inside the mouth. Saves the render for inspection.
+    func testOpenMouthInteriorEvidence() throws {
+        guard let refCG = TestFactory.realFaceCGImage() else { throw XCTSkip("Fixtures missing") }
+        let size = CGSize(width: 640, height: 480)
+        let model = Face3DModel.make(faceRect: CGRect(x: 0.1, y: 0.1, width: 0.8, height: 0.8))
+        var pose = Face3DModel.Pose(); pose.scale = 1
+        var expr = Face3DModel.Expression(); expr.mouthOpen = 1
+
+        guard let out = PerspectiveMeshRenderer.render(model: model, reference: refCG, pose: pose,
+                                                        size: size, expression: expr) else {
+            return XCTFail("open-mouth render failed")
+        }
+        let img = NSImage(cgImage: out, size: size)
+        save(img, to: URL(fileURLWithPath: "/tmp/perspective_openmouth.png"))
+        // Count bright/white interior pixels (teeth) to prove the interior shows.
+        let w = out.width, h = out.height
+        var px = [UInt8](repeating: 0, count: w * h * 4)
+        let ctx = CGContext(data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                            space: CGColorSpaceCreateDeviceRGB(),
+                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        ctx.draw(out, in: CGRect(x: 0, y: 0, width: w, height: h))
+        var teeth = 0
+        for i in 0..<(w * h) where px[i * 4 + 3] > 20 {
+            let r = Int(px[i*4]), g = Int(px[i*4+1]), b = Int(px[i*4+2])
+            if r > 180 && g > 180 && b > 180 { teeth += 1 }
+        }
+        print("OPENMOUTH_TEETH pixels=\(teeth)")
+        XCTAssertGreaterThan(teeth, 50, "open mouth must reveal teeth interior; got \(teeth)")
+    }
+
     private func save(_ image: NSImage, to url: URL) {
         guard let tiff = image.tiffRepresentation,
               let rep = NSBitmapImageRep(data: tiff),

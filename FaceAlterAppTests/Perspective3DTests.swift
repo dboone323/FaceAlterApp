@@ -96,6 +96,113 @@ final class Perspective3DTests: XCTestCase {
         XCTAssertGreaterThan(maxYOpen, maxYNeutral, "mouthOpen must drop the chin (increase max pixel row)")
     }
 
+    func testOpenMouthRevealsInteriorTexture() {
+        // With mouth open, the render must show interior pixels (bright teeth /
+        // pink tongue) inside the mouth region that are ABSENT in neutral.
+        let ref = makeSolidImage(color: (220, 40, 40), size: CGSize(width: 256, height: 256))
+        let model = Face3DModel.make(faceRect: CGRect(x: 0.1, y: 0.1, width: 0.8, height: 0.8))
+        var pose = Face3DModel.Pose(); pose.scale = 1
+
+        let closed = Face3DModel.Expression()
+        var open = Face3DModel.Expression(); open.mouthOpen = 1
+
+        guard let outClosed = PerspectiveMeshRenderer.render(model: model, reference: ref, pose: pose, size: size, expression: closed),
+              let outOpen = PerspectiveMeshRenderer.render(model: model, reference: ref, pose: pose, size: size, expression: open) else {
+            return XCTFail("renderer returned nil")
+        }
+        let interiorOpen = countInterior(outOpen)
+        let interiorClosed = countInterior(outClosed)
+        XCTAssertGreaterThan(interiorOpen, 50, "open mouth must reveal teeth/tongue interior pixels")
+        XCTAssertLessThan(interiorClosed, interiorOpen / 4, "neutral mouth must NOT reveal interior")
+        // The interior must be STRUCTURED (teeth + cavity), not a flat block.
+        let (teethOpen, cavityOpen) = countTeethAndCavity(outOpen)
+        XCTAssertGreaterThan(teethOpen, 20, "interior must show white teeth")
+        XCTAssertGreaterThan(cavityOpen, 20, "interior must show a dark-red cavity (not a solid block)")
+    }
+
+    private func countInterior(_ image: CGImage) -> Int {
+        let w = image.width, h = image.height
+        var px = [UInt8](repeating: 0, count: w * h * 4)
+        let cs = CGColorSpaceCreateDeviceRGB()
+        let ctx = CGContext(data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                            space: cs, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        var n = 0
+        for i in 0..<(w * h) {
+            guard px[i * 4 + 3] > 10 else { continue }
+            let r = Int(px[i * 4]), g = Int(px[i * 4 + 1]), b = Int(px[i * 4 + 2])
+            let bright = r > 180 && g > 180 && b > 180
+            let pink = r > 150 && g < 160 && b > 90 && b < 170 && r > g + 30
+            if bright || pink { n += 1 }
+        }
+        return n
+    }
+
+    /// Splits interior pixels into white teeth vs. dark-red cavity, proving the
+    /// open mouth is a structured mouth (both present), not a flat block.
+    private func countTeethAndCavity(_ image: CGImage) -> (teeth: Int, cavity: Int) {
+        let w = image.width, h = image.height
+        var px = [UInt8](repeating: 0, count: w * h * 4)
+        let cs = CGColorSpaceCreateDeviceRGB()
+        let ctx = CGContext(data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                            space: cs, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        var teeth = 0, cavity = 0
+        for i in 0..<(w * h) {
+            guard px[i * 4 + 3] > 10 else { continue }
+            let r = Int(px[i * 4]), g = Int(px[i * 4 + 1]), b = Int(px[i * 4 + 2])
+            if r > 180 && g > 180 && b > 180 { teeth += 1 }
+            else if r > 60 && r < 160 && g < 90 && b < 110 && r > b { cavity += 1 }
+        }
+        return (teeth, cavity)
+    }
+
+    func testHeadTrackingYawSweepMovesOverlay() {
+        // Simulates a head turning left->right across frames: the fitted pose must
+        // track it, and the rendered overlay's horizontal centroid must move in
+        // the same direction (the live camera path proves this end-to-end on-device;
+        // here we verify the projection+pose math that drives it).
+        let model = Face3DModel.make(faceRect: CGRect(x: 0.1, y: 0.1, width: 0.8, height: 0.8))
+        var centroids: [CGFloat] = []
+        for yaw in stride(from: -0.5, through: 0.5, by: 0.25) {
+            var truth = Face3DModel.Pose()
+            truth.yaw = Float(yaw); truth.scale = 1
+            let observed = Face3DFitter.anchors.map { Face3DModel.project($0, pose: truth, size: size) }
+            guard let fit = Face3DFitter.fit(observed: observed, size: size, iterations: 30) else {
+                return XCTFail("fit failed for yaw \(yaw)")
+            }
+            // Render and measure overlay centroid x.
+            let ref = makeSolidImage(color: (40, 120, 220), size: CGSize(width: 256, height: 256))
+            guard let out = PerspectiveMeshRenderer.render(model: model, reference: ref, pose: fit, size: size) else {
+                return XCTFail("render failed")
+            }
+            centroids.append(centroidX(out))
+        }
+        // Centroid must move monotonically with yaw (-0.5 -> +0.5).
+        XCTAssertLessThan(centroids[0], centroids[1], "overlay must track head turning right (centroid moves +x)")
+        XCTAssertLessThan(centroids[1], centroids[2], "overlay must track head turning right (centroid moves +x)")
+        XCTAssertLessThan(centroids[2], centroids[3], "overlay must track head turning right (centroid moves +x)")
+        // And the total travel must be non-trivial (real tracking, not jitter).
+        let travel = centroids[3] - centroids[0]
+        XCTAssertGreaterThan(abs(travel), CGFloat(size.width) * 0.05, "overlay must travel a meaningful distance across the yaw sweep; got \(travel)")
+    }
+
+    private func centroidX(_ image: CGImage) -> CGFloat {
+        let w = image.width, h = image.height
+        var px = [UInt8](repeating: 0, count: w * h * 4)
+        let cs = CGColorSpaceCreateDeviceRGB()
+        let ctx = CGContext(data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                            space: cs, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        var sumX = 0.0, n = 0
+        for y in 0..<h {
+            for x in 0..<w {
+                if px[(y * w + x) * 4 + 3] > 10 { sumX += Double(x); n += 1 }
+            }
+        }
+        return n > 0 ? CGFloat(sumX / Double(n)) : 0
+    }
+
     // MARK: - PerspectiveMeshRenderer
 
     func testRendererProducesNonBlankTexturedImage() {

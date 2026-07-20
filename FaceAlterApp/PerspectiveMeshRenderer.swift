@@ -3,23 +3,33 @@ import CoreImage
 
 /// Renders the `Face3DModel` mesh textured with the reference image, viewed
 /// through a real perspective camera at the fitted pose. This is the 3D-filter
-/// core: instead of a 2D TPS warp (which tears under pose), we draw the mesh
+/// core: instead of a 2D TPS warp (which tears under pose), we draw mesh
 /// triangles back-to-front and, for every rasterized pixel, barycentrically
-/// interpolate the vertex UVs and BILINEARLY sample the reference texture. This
-/// gives full-resolution texture (not the blocky per-vertex Gouraud shading the
-/// first version produced — only ~672 color samples across the whole face).
+/// interpolate the vertex UVs and BILINEARLY sample the texture. This gives
+/// full-resolution texturing (the first version used per-vertex Gouraud shading,
+/// which quantized the whole face to ~672 color samples and looked blocky).
+///
+/// When the face is open-mouthed, a separate `MouthInterior` shell (teeth/cavity/
+/// tongue) is drawn *behind* the lips, so an open mouth reveals a real interior
+/// instead of a flattened lower lip. All shells share one pinhole camera and one
+/// painter's pass (sorted by mean camera depth, interior first).
 ///
 /// Output is a full-frame `CGImage` (transparent outside the mesh) ready to be
 /// composited over the live camera frame through the segmentation/feathered mask.
 enum PerspectiveMeshRenderer {
 
-    /// Renders the mesh to a full-frame RGBA image.
-    /// - Parameters:
-    ///   - model: canonical face mesh (with UVs into the reference image).
-    ///   - reference: the reference face image used as the texture.
-    ///   - pose: fitted 6-DoF pose.
-    ///   - size: output image size in pixels (the live frame size).
-    /// - Returns: RGBA `CGImage` with the textured mesh, or nil on failure.
+    /// One textured triangle mesh to draw in the painter's pass.
+    private struct Shell {
+        var pts: [CGPoint]          // projected vertices (pixel space)
+        var uvPx: [CGPoint]         // per-vertex UV in the shell's texture pixels
+        var tris: [UInt16]          // shared triangle indices
+        var texData: [UInt8]        // texture RGBA bytes (retained; pointer derived on use)
+        var texW: Int
+        var texH: Int
+        var depth: Float            // mean camera depth (for painter's sort)
+    }
+
+    /// Renders the face mesh (and optional mouth interior) to a full-frame RGBA.
     static func render(model: Face3DModel,
                        reference: CGImage,
                        pose: Face3DModel.Pose,
@@ -28,51 +38,46 @@ enum PerspectiveMeshRenderer {
         let width = max(1, Int(size.width))
         let height = max(1, Int(size.height))
 
-        // Project all mesh vertices once.
-        let pts = model.projectedPoints(pose: pose, size: size, expression: expression)
-        guard pts.count == model.vertices.count, model.uvs.count == pts.count else { return nil }
+        // ---- Build shells (face first) ----
+        var shells: [Shell] = []
 
-        // Decode the reference into a raw RGBA buffer ONCE, so the rasterizer can
-        // bilinearly sample any texel per output pixel (full-res texturing).
-        let refW = reference.width
-        let refH = reference.height
-        guard refW > 0, refH > 0 else { return nil }
-        var refPixels = [UInt8](repeating: 0, count: refW * refH * 4)
-        let cs = CGColorSpaceCreateDeviceRGB()
-        guard let refCtx = CGContext(data: &refPixels, width: refW, height: refH,
-                                     bitsPerComponent: 8, bytesPerRow: refW * 4, space: cs,
-                                     bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
-            return nil
-        }
-        refCtx.draw(reference, in: CGRect(x: 0, y: 0, width: refW, height: refH))
+        // Face shell: project + decode the reference texture.
+        let facePts = model.projectedPoints(pose: pose, size: size, expression: expression)
+        guard facePts.count == model.vertices.count else { return nil }
+        guard let faceShell = makeFaceShell(pts: facePts, model: model, reference: reference) else { return nil }
+        shells.append(faceShell)
 
-        // Per-vertex UV in reference TOP-LEFT pixel coordinates. UVs are stored in
-        // normalized image space (bottom-left from Vision), so flip v.
-        let uvPx: [CGPoint] = model.uvs.map { uv in
-            CGPoint(x: uv.x * CGFloat(refW), y: (1 - uv.y) * CGFloat(refH))
-        }
-
-        // Z-sort triangles back-to-front (painter's algorithm) using mean depth.
-        let order = (0..<(model.triangles.count / 3)).sorted { a, b in
-            let za = model.vertices[Int(model.triangles[3 * a])].z * pose.scale
-            let zb = model.vertices[Int(model.triangles[3 * b])].z * pose.scale
-            return za < zb
-        }
-
-        var pixels = [UInt8](repeating: 0, count: width * height * 4)
-
-        refPixels.withUnsafeBufferPointer { refBuf in
-            for tri in order {
-                let i0 = Int(model.triangles[3 * tri])
-                let i1 = Int(model.triangles[3 * tri + 1])
-                let i2 = Int(model.triangles[3 * tri + 2])
-                rasterizeTriangle(p0: pts[i0], p1: pts[i1], p2: pts[i2],
-                                  uv0: uvPx[i0], uv1: uvPx[i1], uv2: uvPx[i2],
-                                  ref: refBuf, refW: refW, refH: refH,
-                                  width: width, height: height, pixels: &pixels)
+        // Mouth-interior shell: only when meaningfully open. It sits behind the
+        // lips; the open mouth (front face morph drops the lower lip) reveals it.
+        if expression.mouthOpen > 0.15 {
+            let mi = Face3DModel.MouthInterior.make(open: expression.mouthOpen)
+            let miPts = model.projectInterior(mi, pose: pose, size: size, expression: expression)
+            guard miPts.count == mi.vertices.count else { return nil }
+            if let miShell = makeInteriorShell(pts: miPts, interior: mi) {
+                shells.append(miShell)
             }
         }
 
+        // ---- Paint shells back-to-front in a single buffer. ----
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        // Sort shell indices by mean depth ascending (far first).
+        let order = shells.indices.sorted { shells[$0].depth < shells[$1].depth }
+        for si in order {
+            let shell = shells[si]
+            for tri in 0..<(shell.tris.count / 3) {
+                let i0 = Int(shell.tris[3 * tri])
+                let i1 = Int(shell.tris[3 * tri + 1])
+                let i2 = Int(shell.tris[3 * tri + 2])
+                shell.texData.withUnsafeBufferPointer { buf in
+                    rasterizeTriangle(p0: shell.pts[i0], p1: shell.pts[i1], p2: shell.pts[i2],
+                                      uv0: shell.uvPx[i0], uv1: shell.uvPx[i1], uv2: shell.uvPx[i2],
+                                      ref: buf, refW: shell.texW, refH: shell.texH,
+                                      width: width, height: height, pixels: &pixels)
+                }
+            }
+        }
+
+        let cs = CGColorSpaceCreateDeviceRGB()
         guard let provider = CGDataProvider(data: Data(bytes: pixels, count: width * height * 4) as CFData),
               let out = CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
                                 bytesPerRow: width * 4, space: cs,
@@ -83,8 +88,51 @@ enum PerspectiveMeshRenderer {
         return out
     }
 
+    // MARK: - Shell builders
+
+    private static func makeFaceShell(pts: [CGPoint], model: Face3DModel, reference: CGImage) -> Shell? {
+        let refW = reference.width, refH = reference.height
+        guard refW > 0, refH > 0 else { return nil }
+        var refPixels = [UInt8](repeating: 0, count: refW * refH * 4)
+        let cs = CGColorSpaceCreateDeviceRGB()
+        guard let ctx = CGContext(data: &refPixels, width: refW, height: refH,
+                                  bitsPerComponent: 8, bytesPerRow: refW * 4, space: cs,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        ctx.draw(reference, in: CGRect(x: 0, y: 0, width: refW, height: refH))
+        let uvPx: [CGPoint] = model.uvs.map { uv in
+            CGPoint(x: uv.x * CGFloat(refW), y: (1 - uv.y) * CGFloat(refH))
+        }
+        // Mean depth from canonical z (front face, so positive).
+        let depth = model.vertices.map { $0.z }.reduce(0, +) / Float(model.vertices.count)
+        return Shell(pts: pts, uvPx: uvPx, tris: model.triangles, texData: refPixels,
+                     texW: refW, texH: refH, depth: -depth)   // negative so it sorts AFTER interior
+    }
+
+    private static func makeInteriorShell(pts: [CGPoint], interior: Face3DModel.MouthInterior) -> Shell? {
+        let refW = interior.texture.width, refH = interior.texture.height
+        guard refW > 0, refH > 0 else { return nil }
+        var refPixels = [UInt8](repeating: 0, count: refW * refH * 4)
+        let cs = CGColorSpaceCreateDeviceRGB()
+        guard let ctx = CGContext(data: &refPixels, width: refW, height: refH,
+                                  bitsPerComponent: 8, bytesPerRow: refW * 4, space: cs,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        ctx.draw(interior.texture, in: CGRect(x: 0, y: 0, width: refW, height: refH))
+        let uvPx: [CGPoint] = interior.uvs.map { uv in
+            CGPoint(x: uv.x * CGFloat(refW), y: (1 - uv.y) * CGFloat(refH))
+        }
+        // Interior is drawn ON TOP of the face (a decal in the mouth opening):
+        // larger depth => drawn later in the ascending painter's sort. Lips/jaw
+        // remain around it, so the full lower face stays intact.
+        let depth = interior.vertices.map { $0.z }.reduce(0, +) / Float(interior.vertices.count)
+        return Shell(pts: pts, uvPx: uvPx, tris: interior.triangles, texData: refPixels,
+                     texW: refW, texH: refH, depth: depth + 2.0)
+    }
+
+    // MARK: - Rasterizer
+
     /// Barycentric triangle rasterizer with per-pixel UV interpolation +
     /// bilinear texture sampling, writing premultiplied RGBA into `pixels`.
+    /// Overwrites (painter's algorithm: far shells drawn first, near last).
     private static func rasterizeTriangle(p0: CGPoint, p1: CGPoint, p2: CGPoint,
                                           uv0: CGPoint, uv1: CGPoint, uv2: CGPoint,
                                           ref: UnsafeBufferPointer<UInt8>, refW: Int, refH: Int,
@@ -107,7 +155,6 @@ enum PerspectiveMeshRenderer {
                 let w2 = 1 - w0 - w1
                 guard w0 >= 0, w1 >= 0, w2 >= 0 else { continue }
 
-                // Interpolate UV in reference pixel space, then bilinearly sample.
                 let u = w0 * uv0.x + w1 * uv1.x + w2 * uv2.x
                 let v = w0 * uv0.y + w1 * uv1.y + w2 * uv2.y
                 let (r, g, b) = bilinear(ref: ref, refW: refW, refH: refH, u: u, v: v)
@@ -121,7 +168,7 @@ enum PerspectiveMeshRenderer {
         }
     }
 
-    /// Bilinear sample of the reference RGBA buffer at fractional (u,v) pixels.
+    /// Bilinear sample of an RGBA buffer at fractional (u,v) pixels.
     private static func bilinear(ref: UnsafeBufferPointer<UInt8>, refW: Int, refH: Int,
                                  u: CGFloat, v: CGFloat) -> (UInt8, UInt8, UInt8) {
         let cu = min(max(u, 0), CGFloat(refW - 1))

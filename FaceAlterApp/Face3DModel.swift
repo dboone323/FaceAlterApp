@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 import simd
 
 /// Minimal but real 3D-morphable-style face model for RGB-only face filters.
@@ -209,10 +210,13 @@ struct Face3DModel {
         let lowerFace = expf(-powf((y + 0.1) / 0.5, 2))       // jaw/chin/lower cheek
         let eyeBand = expf(-powf((y - 0.34) / 0.16, 2))       // eye-row region
 
-        // Mouth open: drop the lower lip / chin and bulge the mouth region forward.
+        // Mouth open: drop the lower lip / chin, bulge the mouth region forward,
+        // AND recede the front-face mouth region BEHIND the interior shell so the
+        // open mouth reveals teeth/cavity/tongue instead of a solid lip cover.
         let open = max(0, e.mouthOpen)
         y -= 0.18 * open * mouthBand
         z += 0.10 * open * mouthBand
+        z -= 0.55 * open * mouthBand   // recede behind interior shell (reveal it)
 
         // Smile: pull the mouth corners up and out (cheeks rise).
         let sm = max(0, e.smile)
@@ -254,5 +258,131 @@ struct Face3DModel {
         let px = (f * Xc / Zc) * 0.5 * h + 0.5 * w
         let py = 0.5 * h - (f * Yc / Zc) * 0.5 * h
         return CGPoint(x: CGFloat(px), y: CGFloat(py))
+    }
+
+    // MARK: - Mouth interior shell (real open-mouth geometry)
+
+    /// A back-wall mesh that sits *behind* the lips so an open mouth reveals an
+    /// actual interior (upper teeth, cavity, tongue) instead of a flattened lower
+    /// lip. Built procedurally; its texture is `interiorTexture` (not the face).
+    struct MouthInterior {
+        let vertices: [Vertex3D]
+        let uvs: [CGPoint]            // normalized [0,1] into the interior texture
+        let triangles: [UInt16]
+        /// Procedural interior texture: white upper-teeth band, dark cavity, pink
+        /// tongue lower. UV v=0 top (teeth) .. v=1 bottom (tongue).
+        let texture: CGImage
+
+        /// Builds the interior shell for a given mouth-open amount. The shell bows
+        /// backward (negative z) and widens downward with `open`, so opening the
+        /// mouth enlarges the visible cavity.
+        static func make(open: Float) -> MouthInterior {
+            let cols = 18, rows = 12
+            var verts: [Vertex3D] = []
+            var uv: [CGPoint] = []
+            let open = max(0, min(1, open))
+            for r in 0..<rows {
+                for c in 0..<cols {
+                    let u = Float(c) / Float(cols - 1)
+                    let v = Float(r) / Float(rows - 1)
+                    let x = (u * 2 - 1) * Float(0.20)        // mouth width (tight)
+                    let yTop = Float(-0.34)                    // lip line
+                    let yBot = Float(-0.34) - Float(0.16) * (Float(0.4) + Float(0.6) * open)  // small drop
+                    let y = yTop + (yBot - yTop) * v
+                    // Bow the back wall backward (away from camera) and slightly
+                    // forward at the rim so it reads as an interior cavity.
+                    let back = -0.22 - 0.10 * open
+                    let z = back + 0.04 * Float(sin(Double(Float.pi) * Double(v)))   // curve
+                    verts.append(Vertex3D(x: x, y: y, z: z))
+                    uv.append(CGPoint(x: CGFloat(u), y: CGFloat(v)))
+                }
+            }
+            var tris: [UInt16] = []
+            let stride = UInt16(cols)
+            for r in 0..<(rows - 1) {
+                for c in 0..<(cols - 1) {
+                    let i = UInt16(r) * stride + UInt16(c)
+                    let j = i + 1, k = i + stride, l = k + 1
+                    tris.append(contentsOf: [i, k, j, j, k, l])
+                }
+            }
+            return MouthInterior(vertices: verts, uvs: uv, triangles: tris, texture: interiorTexture())
+        }
+
+        /// Procedural interior texture mapping a realistic open mouth: a thin
+        /// upper-teeth row at the very top, upper gum, a mostly DARK oral cavity,
+        /// and a pink tongue at the bottom. UV v=0 top (teeth) .. v=1 bottom (tongue).
+        private static func interiorTexture() -> CGImage {
+            let w = 64, h = 48
+            var px = [UInt8](repeating: 0, count: w * h * 4)
+            for y in 0..<h {
+                let v = Float(y) / Float(h - 1)
+                for x in 0..<w {
+                    var (r, g, b): (UInt8, UInt8, UInt8)
+                    if v < 0.28 {
+                        // Upper teeth: white with vertical gaps (mimic incisors).
+                        let gap = (x % 7 < 1) ? 0.55 : 1.0
+                        let shade = UInt8(235 * gap)
+                        r = shade; g = shade; b = UInt8(225 * gap)
+                    } else if v < 0.36 {
+                        // Upper gum: pinkish.
+                        r = 205; g = 130; b = 140
+                    } else if v < 0.62 {
+                        // Oral cavity: medium dark-red interior (visible depth,
+                        // not a black void) so the open mouth reads naturally.
+                        let shade = Float(95 + 25 * abs(Float(x) / Float(w - 1) - 0.5))
+                        r = UInt8(shade); g = UInt8(shade * 0.42); b = UInt8(shade * 0.48)
+                    } else {
+                        // Tongue: pink with a center ridge (lighter middle).
+                        let cx = Float(x) / Float(w - 1) - 0.5
+                        let ridge = 1.0 - 0.35 * abs(cx) * 2
+                        let base = UInt8(200 * ridge)
+                        r = base; g = UInt8(115 * ridge); b = UInt8(125 * ridge)
+                    }
+                    let i = (y * w + x) * 4
+                    px[i] = r; px[i + 1] = g; px[i + 2] = b; px[i + 3] = 255
+                }
+            }
+            let cs = CGColorSpaceCreateDeviceRGB()
+            let prov = CGDataProvider(data: Data(bytes: px, count: px.count) as CFData)!
+            return CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32,
+                           bytesPerRow: w * 4, space: cs,
+                           bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                           provider: prov, decode: nil, shouldInterpolate: true, intent: .defaultIntent)!
+        }
+    }
+
+    /// Projects the mouth-interior shell (used by the renderer when open).
+    func projectInterior(_ mi: MouthInterior, pose: Pose, size: CGSize,
+                         expression: Expression) -> [CGPoint] {
+        projectedShell(mi.vertices, uvs: mi.uvs, tris: mi.triangles, pose: pose, size: size, expression: expression)
+    }
+
+    /// Generic shell projector (interior or future shells) reusing the same pinhole
+    /// math, so the interior and the front face share one camera/painter's pass.
+    private func projectedShell(_ vlist: [Vertex3D], uvs: [CGPoint], tris: [UInt16],
+                                pose: Pose, size: CGSize, expression: Expression,
+                                f: Float = 1.5, dist: Float = 3.0) -> [CGPoint] {
+        let cs = cos(pose.yaw), sn = sin(pose.yaw)
+        let cp = cos(pose.pitch), sp = sin(pose.pitch)
+        let cr = cos(pose.roll), sr = sin(pose.roll)
+        let s = max(0.05, pose.scale)
+        let w = Float(size.width), h = Float(size.height)
+        return vlist.map { v in
+            let mv = morph(vertex: v, expression: expression)
+            let x = mv.x * s, y = mv.y * s, z = mv.z * s
+            let x1 = cs * x + sn * z
+            let z1 = -sn * x + cs * z
+            let y1 = cp * y - sp * z1
+            let z2 = sp * y + cp * z1
+            let x2 = cr * x1 - sr * y1
+            let y2 = sr * x1 + cr * y1
+            let Xc = x2 + pose.tx
+            let Yc = y2 + pose.ty
+            let Zc = z2 + dist
+            let px = (f * Xc / Zc) * 0.5 * h + 0.5 * w
+            let py = 0.5 * h - (f * Yc / Zc) * 0.5 * h
+            return CGPoint(x: CGFloat(px), y: CGFloat(py))
+        }
     }
 }
