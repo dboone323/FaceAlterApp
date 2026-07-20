@@ -53,7 +53,11 @@ final class WarpPipeline {
         float2 srcPoint = sum + a1 + a2 * p.x + a3 * p.y;
         
         float2 refSize = float2(refTexture.get_width(), refTexture.get_height());
-        float2 sampledCoord = float2(srcPoint.x, refSize.y - srcPoint.y) / refSize;
+        // Control points and `p` (gid) are both in top-left pixel space (the
+        // landmarks are converted to top-left before the TPS fit), and the
+        // reference texture is stored top-left by createTexture. Sample directly
+        // with no vertical flip — a flip here inverts the warped overlay.
+        float2 sampledCoord = float2(srcPoint.x, srcPoint.y) / refSize;
         
         constexpr sampler s(filter::linear, address::clamp_to_zero);
         float4 color = refTexture.sample(s, sampledCoord);
@@ -127,15 +131,21 @@ final class WarpPipeline {
         
         let refWidth = CGFloat(referenceImage.width)
         let refHeight = CGFloat(referenceImage.height)
-        
+
+        // Vision landmarks are normalized in a bottom-left origin (y-up). The
+        // Metal grid position `gid` and the reference texture are both top-left
+        // origin (y-down). Convert every control point to top-left pixel space so
+        // the whole warp lives in one consistent coordinate system; this is what
+        // lets the kernel sample without a vertical flip and keeps the overlay
+        // right-side up.
         let srcPixels = input.parameters.sourcePoints.map {
-            CGPoint(x: $0.x * refWidth, y: $0.y * refHeight)
+            CGPoint(x: $0.x * refWidth, y: (1.0 - $0.y) * refHeight)
         }
         
         let destWidth = input.outputSize.width
         let destHeight = input.outputSize.height
         let destPixels = input.parameters.destinationPoints.map {
-            CGPoint(x: $0.x * destWidth, y: $0.y * destHeight)
+            CGPoint(x: $0.x * destWidth, y: (1.0 - $0.y) * destHeight)
         }
         
         guard let coefficients = try? TPSWarp.computeCoefficients(from: srcPixels, to: destPixels) else {

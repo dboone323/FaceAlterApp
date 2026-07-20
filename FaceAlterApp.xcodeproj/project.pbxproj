@@ -38,6 +38,7 @@
 		00000000000000016000000E /* test_face.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000006D /* test_face.jpg */; };
 		00000000000000016000000F /* test_face_expressive.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000006E /* test_face_expressive.jpg */; };
 		000000000000000160000010 /* EndToEndRenderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000071 /* EndToEndRenderTests.swift */; };
+		000000000000000160000011 /* OrientationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000072 /* OrientationTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -74,6 +75,7 @@
 		00000000000000000000006D /* test_face.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = test_face.jpg; sourceTree = "<group>"; };
 		00000000000000000000006E /* test_face_expressive.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = test_face_expressive.jpg; sourceTree = "<group>"; };
 		000000000000000000000071 /* EndToEndRenderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EndToEndRenderTests.swift; sourceTree = "<group>"; };
+		000000000000000000000072 /* OrientationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrientationTests.swift; sourceTree = "<group>"; };
 		00000000000000000000006F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		000000000000000000000121 /* FaceAlterAppTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FaceAlterAppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -151,6 +153,7 @@
 				00000000000000000000006D /* test_face.jpg */,
 				00000000000000000000006E /* test_face_expressive.jpg */,
 				000000000000000000000071 /* EndToEndRenderTests.swift */,
+				000000000000000000000072 /* OrientationTests.swift */,
 				00000000000000000000006F /* Info.plist */,
 			);
 			path = FaceAlterAppTests;
@@ -313,6 +316,7 @@
 				00000000000000016000000B /* ViewComponentTests.swift in Sources */,
 				00000000000000016000000D /* ScreenRenderTests.swift in Sources */,
 				000000000000000160000010 /* EndToEndRenderTests.swift in Sources */,
+				000000000000000160000011 /* OrientationTests.swift in Sources */,
 			);
 		};
 /* End PBXSourcesBuildPhase section */
