@@ -54,72 +54,45 @@ final class ReferencePhotoStore: ObservableObject {
     func update(from sampleBuffer: CMSampleBuffer, observation: VNFaceObservation) {
         guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         let ciImage = CIImage(cvPixelBuffer: pixelBuffer)
-        let bounds = observation.boundingBox
-
-        let imageRect = CGRect(x: bounds.origin.x,
-                               y: 1.0 - bounds.origin.y - bounds.height,
-                               width: bounds.width,
-                               height: bounds.height)
-
-        let scaleX = CGFloat(ciImage.extent.width) / imageRect.width
-        let scaleY = CGFloat(ciImage.extent.height) / imageRect.height
-        let maxScale = max(scaleX, scaleY)
-
-        let cropSize = CGSize(width: CGFloat(ciImage.extent.width) / maxScale,
-                              height: CGFloat(ciImage.extent.height) / maxScale)
-        let cropOrigin = CGPoint(x: imageRect.midX - cropSize.width / 2,
-                                 y: imageRect.midY - cropSize.height / 2)
-        let cropRect = CGRect(origin: cropOrigin, size: cropSize)
-            .intersection(CGRect(origin: .zero, size: CGSize(width: 1, height: 1)))
-
-        let cropped = ciImage.clampedToExtent().cropped(to: cropRect)
-
-        let points = observation.landmarks?.allPoints?.normalizedPoints ?? []
-        guard !points.isEmpty else { return }
-
-        if let cgImage = context.createCGImage(cropped, from: cropped.extent) {
-            let img = NSImage(cgImage: cgImage, size: cropped.extent.size)
-            let rect = CGRect(x: 0, y: 0, width: cropped.extent.width, height: cropped.extent.height)
-            let yaw = Self.calculateYaw(observation: observation)
-            
-            let newRef = ReferenceAngle(image: img, faceRect: rect, landmarks: points, yaw: yaw)
-            references.removeAll { abs($0.yaw - yaw) < 0.15 }
-            references.append(newRef)
-            
-            self.image = img
-            self.faceRect = rect
-            self.landmarks = points
-        }
+        // Store the FULL frame (no crop). Full-frame warping keeps the reference
+        // and live face in one coordinate space and avoids the crop-origin flips.
+        guard let cgImage = context.createCGImage(ciImage, from: ciImage.extent) else { return }
+        update(from: cgImage, observation: observation)
     }
 
     func update(from cgImage: CGImage, observation: VNFaceObservation) {
         let width = CGFloat(cgImage.width)
         let height = CGFloat(cgImage.height)
-        let bounds = observation.boundingBox
-        
-        let cropRect = CGRect(
-            x: bounds.origin.x * width,
-            y: (1.0 - bounds.origin.y - bounds.height) * height,
-            width: bounds.width * width,
-            height: bounds.height * height
-        )
-        
-        guard let croppedCG = cgImage.cropping(to: cropRect) else { return }
-        
-        let points = observation.landmarks?.allPoints?.normalizedPoints ?? []
-        guard !points.isEmpty else { return }
-        
-        let img = NSImage(cgImage: croppedCG, size: CGSize(width: croppedCG.width, height: croppedCG.height))
-        let rect = CGRect(x: 0, y: 0, width: croppedCG.width, height: croppedCG.height)
+        guard width > 0, height > 0 else { return }
+
+        // Vision `allPoints.normalizedPoints` are normalized to the FACE bounding
+        // box (0..1 within the face), in a bottom-left origin. Convert to
+        // full-image normalized (still bottom-left) so downstream warping works
+        // in image space.
+        guard let rawPoints = observation.landmarks?.allPoints?.normalizedPoints,
+              !rawPoints.isEmpty else { return }
+        let bbox = observation.boundingBox
+        let imageLandmarks = rawPoints.map { p in
+            CGPoint(x: bbox.minX + p.x * bbox.width,
+                    y: bbox.minY + p.y * bbox.height)
+        }
+
+        let img = NSImage(cgImage: cgImage, size: CGSize(width: width, height: height))
+        // Face rect in pixels, bottom-left origin (matches CIImage/CGContext used
+        // by the blend renderer).
+        let rect = CGRect(x: bbox.minX * width,
+                          y: bbox.minY * height,
+                          width: bbox.width * width,
+                          height: bbox.height * height)
         let yaw = Self.calculateYaw(observation: observation)
-        
-        let newRef = ReferenceAngle(image: img, faceRect: rect, landmarks: points, yaw: yaw)
+
+        let newRef = ReferenceAngle(image: img, faceRect: rect, landmarks: imageLandmarks, yaw: yaw)
         references.removeAll { abs($0.yaw - yaw) < 0.15 }
         references.append(newRef)
-        
+
         self.image = img
         self.faceRect = rect
-        self.landmarks = points
+        self.landmarks = imageLandmarks
     }
 
     func updateFallback(from cgImage: CGImage) {

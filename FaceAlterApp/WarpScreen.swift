@@ -229,9 +229,6 @@ struct WarpScreen: View {
         .onChange(of: selectedFilter) {
             Task { await updateBlend() }
         }
-        .onChange(of: landmarkDetector.lastSampleBuffer) {
-            Task { await updateBlend() }
-        }
         .onChange(of: landmarkDetector.landmarkPoints) {
             Task { await updateBlend() }
         }

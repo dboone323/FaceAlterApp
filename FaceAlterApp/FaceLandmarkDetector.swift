@@ -39,7 +39,18 @@ final class FaceLandmarkDetector: ObservableObject {
         visionQueue.sync {
             try? handler.perform([request])
             localObservation = request.results?.first as? VNFaceObservation
-            localPoints = localObservation?.landmarks?.allPoints?.normalizedPoints ?? []
+            // Vision `allPoints.normalizedPoints` are normalized to the face
+            // bounding box. Convert to FULL-IMAGE normalized coordinates (still
+            // bottom-left origin) so live and reference landmarks share one space
+            // for full-frame warping.
+            if let obs = localObservation,
+               let raw = obs.landmarks?.allPoints?.normalizedPoints, !raw.isEmpty {
+                let b = obs.boundingBox
+                localPoints = raw.map { CGPoint(x: b.minX + $0.x * b.width,
+                                                y: b.minY + $0.y * b.height) }
+            } else {
+                localPoints = []
+            }
             localYaw = ReferencePhotoStore.calculateYaw(observation: localObservation)
         }
 
