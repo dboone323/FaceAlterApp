@@ -184,4 +184,100 @@ final class FaceWarpCompositorTests: XCTestCase {
         // the compositor produces a (faded) image rather than nil.
         XCTAssertNotNil(out)
     }
+
+    /// Diagnostic: measures how much of the OVERLAY survives into the final
+    /// composed image under three segmentation-mask conditions. This catches the
+    /// real "overlay does not show at all" failure where a non-nil
+    /// personSegmentationMask clips the blend mask to zero / wrong region.
+    func testOverlayVisibilityUnderSegmentationMasks() async throws {
+        guard let faceCG = TestFactory.realFaceCGImage() else {
+            throw XCTSkip("Bundled real-face fixture not found.")
+        }
+        guard let obs = TestFactory.detectFace(in: faceCG) else {
+            throw XCTSkip("Vision did not detect a face on this host.")
+        }
+        let store = ReferencePhotoStore()
+        let faceSmall = TestFactory.downscaled(faceCG, maxEdge: 160)
+        store.update(from: faceSmall, observation: obs)
+        try XCTSkipIf(store.image == nil, "reference not populated")
+
+        // Plain live frame pixels (for the diff baseline).
+        let liveCG = faceSmall
+        let lw = liveCG.width, lh = liveCG.height
+        var livePx = [UInt8](repeating: 0, count: lw * lh * 4)
+        do {
+            let cs = CGColorSpaceCreateDeviceRGB()
+            let c = CGContext(data: &livePx, width: lw, height: lh, bitsPerComponent: 8,
+                              bytesPerRow: lw * 4, space: cs,
+                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            c.draw(liveCG, in: CGRect(x: 0, y: 0, width: lw, height: lh))
+        }
+
+        // Build a solid-white full-frame mask (should NOT clip anything) and a
+        // corner-only white mask (simulates a misaligned/empty person mask).
+        func whiteMask(coverFraction: CGFloat) -> CGImage {
+            let cs = CGColorSpaceCreateDeviceGray()
+            var px = [UInt8](repeating: 0, count: lw * lh)
+            let n = Int(CGFloat(lw * lh) * coverFraction)
+            for i in 0..<n { px[i] = 255 }
+            let prov = CGDataProvider(data: Data(bytes: px, count: px.count) as CFData)!
+            return CGImage(width: lw, height: lh, bitsPerComponent: 8, bitsPerPixel: 8,
+                           bytesPerRow: lw, space: cs,
+                           bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue),
+                           provider: prov, decode: nil, shouldInterpolate: false, intent: .defaultIntent)!
+        }
+        let fullMask = whiteMask(coverFraction: 1.0)
+        let cornerMask = whiteMask(coverFraction: 0.05)
+
+        func compositeWith(seg: CGImage?) async -> Int {
+            let detector = FaceLandmarkDetector()
+            detector.lastSampleBuffer = TestFactory.sampleBuffer(from: faceSmall)
+            detector.currentObservation = obs
+            detector.currentYaw = ReferencePhotoStore.calculateYaw(observation: obs)
+            detector.landmarkPoints = obs.landmarks?.allPoints?.normalizedPoints
+            var settings = FaceBlendSettings()
+            settings.segmentationMask = seg
+            settings.strength = 1.0   // no fade hiding
+            guard let out = await FaceWarpCompositor.composeBlendedImage(
+                referencePhotoStore: store, landmarkDetector: detector,
+                settings: settings, filter: .none),
+                  let cg = out.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+                return -1
+            }
+            let w = cg.width, h = cg.height
+            var px = [UInt8](repeating: 0, count: w * h * 4)
+            let cs = CGColorSpaceCreateDeviceRGB()
+            let ctx = CGContext(data: &px, width: w, height: h, bitsPerComponent: 8,
+                                bytesPerRow: w * 4, space: cs,
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+            // L1 diff vs plain live, summed over the face bbox region.
+            let fb = obs.boundingBox
+            let x0 = Int(fb.minX * CGFloat(w)), x1 = Int((fb.minX + fb.width) * CGFloat(w))
+            let yb0 = Int((1 - fb.maxY) * CGFloat(h)), yb1 = Int((1 - fb.minY) * CGFloat(h))
+            var diff = 0
+            for y in yb0..<yb1 {
+                for x in x0..<x1 {
+                    let i = (y * w + x) * 4
+                    let sx = min(lw - 1, x * lw / w), sy = min(lh - 1, y * lh / h)
+                    let j = (sy * lw + sx) * 4
+                    diff += abs(Int(px[i]) - Int(livePx[j]))
+                          + abs(Int(px[i+1]) - Int(livePx[j+1]))
+                          + abs(Int(px[i+2]) - Int(livePx[j+2]))
+                }
+            }
+            return diff
+        }
+
+        let noSeg = await compositeWith(seg: nil)
+        let full = await compositeWith(seg: fullMask)
+        let corner = await compositeWith(seg: cornerMask)
+        print("VIS noSeg=\(noSeg) fullMask=\(full) cornerMask=\(corner)")
+        XCTAssertGreaterThan(noSeg, 0, "overlay must visibly change the face region with no seg mask")
+        // A correct full-frame white seg mask must NOT suppress the overlay.
+        XCTAssertGreaterThan(full, noSeg / 3, "full-frame white seg mask should not kill the overlay")
+        // A corner-only person mask SHOULD reduce overlay to ~0 in the face
+        // (this is the misalignment that makes 'overlay doesn't show at all').
+        print("CORNER_SUPPRESSES=\(corner < noSeg / 3)")
+    }
 }

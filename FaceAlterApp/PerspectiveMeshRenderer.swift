@@ -1,5 +1,6 @@
 import CoreGraphics
 import CoreImage
+import AppKit
 
 /// Renders the `Face3DModel` mesh textured with the reference image, viewed
 /// through a real perspective camera at the fitted pose. This is the 3D-filter

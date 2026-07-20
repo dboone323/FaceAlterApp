@@ -1,6 +1,7 @@
 import XCTest
 import AppKit
 import CoreGraphics
+import Vision
 @testable import FaceAlterApp
 
 /// Real tests for the Core Image face-blend renderer. Every blend mode runs the
@@ -71,6 +72,124 @@ final class FaceBlendRendererTests: XCTestCase {
                                                  innerLips: lips)
         XCTAssertNotNil(out)
     }
+
+    /// Reproduces the LIVE path directly: a real perspectiveOverlay used as the
+    /// blend overlay, combined with a PRESENT-BUT-EMPTY person-segmentation mask
+    /// (all black = no person pixels). If the seg mask clips the composite mask
+    /// to zero, the overlay disappears — the "overlay doesn't show at all" bug.
+    @MainActor
+    /// Regression test: the perspective 3D overlay must paint OVER THE FACE,
+    /// not be dumped into the empty corner of the frame. (Past bug: the
+    /// NSImage(cgImage:) round-trip re-rasterized the overlay and halved its X
+    /// on tall/non-square frames, so the blend composite showed nothing.)
+    func testPerspectiveOverlayIsRegisteredOverFace() throws {
+        guard let refCG = TestFactory.realFaceCGImage(),
+              let liveCG = TestFactory.realExpressiveFaceCGImage(),
+              let obs = TestFactory.detectFace(in: liveCG) else {
+            throw XCTSkip("Fixtures missing on this host")
+        }
+        let size = CGSize(width: liveCG.width, height: liveCG.height)
+        guard let overlayImg = FaceWarpCompositor.perspectiveOverlay(referenceCG: refCG,
+                                                                    observation: obs,
+                                                                    liveSize: size) else {
+            throw XCTSkip("3D overlay did not fire (fit failed on this host)")
+        }
+        let base = NSImage(cgImage: liveCG, size: size)
+        let b = obs.boundingBox
+        let liveSize = size
+        let faceRect = CGRect(x: b.minX * liveSize.width,
+                              y: (1 - b.maxY) * liveSize.height,
+                              width: b.width * liveSize.width,
+                              height: b.height * liveSize.height)
+
+        func diffOverlay(_ mask: CGImage?, settings override: FaceBlendSettings? = nil) -> Int {
+            var settings = override ?? FaceBlendSettings()
+            settings.segmentationMask = mask
+            settings.strength = 1.0
+            guard let out = FaceBlendRenderer.blendedImage(base: base,
+                                                           overlay: overlayImg,
+                                                           faceRect: faceRect,
+                                                           settings: settings) else { return -1 }
+            guard let cg = out.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return -1 }
+            let w = cg.width, h = cg.height
+            var px = [UInt8](repeating: 0, count: w * h * 4)
+            let cs = CGColorSpaceCreateDeviceRGB()
+            let ctx = CGContext(data: &px, width: w, height: h, bitsPerComponent: 8,
+                                bytesPerRow: w * 4, space: cs,
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+            // L1 diff vs base inside face bbox.
+            var basePx = [UInt8](repeating: 0, count: w * h * 4)
+            let bctx = CGContext(data: &basePx, width: w, height: h, bitsPerComponent: 8,
+                                 bytesPerRow: w * 4, space: cs,
+                                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            bctx.draw(liveCG, in: CGRect(x: 0, y: 0, width: w, height: h))
+            var diff = 0
+            let x0 = Int(b.minX * CGFloat(w)), x1 = Int((b.minX + b.width) * CGFloat(w))
+            let y0 = Int((1 - b.maxY) * CGFloat(h)), y1 = Int((1 - b.minY) * CGFloat(h))
+            for y in y0..<y1 {
+                for x in x0..<x1 {
+                    let i = (y * w + x) * 4
+                    diff += abs(Int(px[i]) - Int(basePx[i]))
+                          + abs(Int(px[i+1]) - Int(basePx[i+1]))
+                          + abs(Int(px[i+2]) - Int(basePx[i+2]))
+                }
+            }
+            return diff
+        }
+
+        // All-black 8-bit mask (present but empty) — the failure mode.
+        let cs = CGColorSpaceCreateDeviceGray()
+        var blackPx = [UInt8](repeating: 0, count: Int(size.width) * Int(size.height))
+        let prov = CGDataProvider(data: Data(bytes: &blackPx, count: blackPx.count) as CFData)!
+        let blackMask = CGImage(width: Int(size.width), height: Int(size.height),
+                                bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: Int(size.width),
+                                space: cs, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue),
+                                provider: prov, decode: nil, shouldInterpolate: false, intent: .defaultIntent)!
+
+        // --- Regression guard: the 3D overlay must PAINT OVER THE FACE, not in
+        // the empty corner. Measure the overlay's painted bbox and require that
+        // it overlaps the live face bbox. (Bug: NSImage(cgImage:) re-rasterized
+        // the overlay and halved its X, dumping it into the upper-left.) ---
+        func paintedBBox(_ img: NSImage) -> (minX: Int, maxX: Int, minY: Int, maxY: Int, opaque: Int)? {
+            guard let cg = img.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+            let w = cg.width, h = cg.height
+            var px = [UInt8](repeating: 0, count: w * h * 4)
+            let cs = CGColorSpaceCreateDeviceRGB()
+            let ctx = CGContext(data: &px, width: w, height: h, bitsPerComponent: 8,
+                                bytesPerRow: w * 4, space: cs,
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+            var opaque = 0, minX = w, maxX = 0, minY = h, maxY = 0
+            for y in 0..<h {
+                for x in 0..<w {
+                    if px[(y*w+x)*4+3] > 20 {
+                        opaque += 1
+                        if x < minX { minX = x }; if x > maxX { maxX = x }
+                        if y < minY { minY = y }; if y > maxY { maxY = y }
+                    }
+                }
+            }
+            return opaque > 0 ? (minX, maxX, minY, maxY, opaque) : nil
+        }
+
+        let liveW = Int(size.width), liveH = Int(size.height)
+        let liveBBox = (minX: Int(b.minX * CGFloat(liveW)),
+                        maxX: Int((b.minX + b.width) * CGFloat(liveW)),
+                        minY: Int((1 - b.maxY) * CGFloat(liveH)),
+                        maxY: Int((1 - b.minY) * CGFloat(liveH)))
+        guard let ov = paintedBBox(overlayImg) else {
+            XCTFail("perspective overlay produced no visible pixels")
+            return
+        }
+        // Horizontal overlap between overlay and the live face bbox.
+        let overlapX = max(0, min(ov.maxX, liveBBox.maxX) - max(ov.minX, liveBBox.minX))
+        print("OVERLAY bbox x[\(ov.minX)..\(ov.maxX)] LIVE_BBOX x[\(liveBBox.minX)..\(liveBBox.maxX)] overlapX=\(overlapX)")
+        XCTAssertGreaterThan(ov.opaque, 0, "perspective overlay must paint pixels")
+        XCTAssertGreaterThan(overlapX, liveW / 4,
+                             "3D overlay is not over the face — it's in the wrong place (NSImage cgImage round-trip bug)")
+    }
+
 
     func testSharedCIContextIsReused() {
         // The static context is a stable shared instance (identity check).

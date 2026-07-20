@@ -259,7 +259,14 @@ enum FaceWarpCompositor {
                                                             pose: pose,
                                                             size: liveSize,
                                                             expression: expr) else { return nil }
-        return NSImage(cgImage: rendered, size: liveSize)
+        // Wrap the CGImage in an NSBitmapImageRep-backed NSImage so that
+        // downstream `.cgImage(forProposedRect:)` returns a pixel-for-pixel
+        // identical image. `NSImage(cgImage:size:)` lazily re-rasterizes and
+        // distorts the coordinate space (halves X on tall frames).
+        let rep = NSBitmapImageRep(cgImage: rendered)
+        let img = NSImage(size: liveSize)
+        img.addRepresentation(rep)
+        return img
     }
 
     /// Derives a per-frame `Face3DModel.Expression` from the live face landmarks.

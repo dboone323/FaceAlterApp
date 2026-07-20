@@ -193,8 +193,11 @@ struct Face3DModel {
 
             // 4. Pinhole perspective divide. Note the y term is negated so the
             // output lands in TOP-LEFT raster space (canonical +y = up maps to a
-            // smaller pixel row), matching WarpPipeline's upright output.
-            let px = (f * Xc / Zc) * 0.5 * h + 0.5 * w
+            // smaller pixel row), matching WarpPipeline's upright output. The x
+            // and y axes are scaled by their OWN pixel extents (0.5*w, 0.5*h) so
+            // the mesh keeps the frame's aspect ratio instead of being sheared
+            // toward the upper-left on non-square frames.
+            let px = (f * Xc / Zc) * 0.5 * w + 0.5 * w
             let py = 0.5 * h - (f * Yc / Zc) * 0.5 * h
             return CGPoint(x: CGFloat(px), y: CGFloat(py))
         }
@@ -255,7 +258,7 @@ struct Face3DModel {
         let Xc = x2 + pose.tx
         let Yc = y2 + pose.ty
         let Zc = z2 + dist
-        let px = (f * Xc / Zc) * 0.5 * h + 0.5 * w
+        let px = (f * Xc / Zc) * 0.5 * w + 0.5 * w
         let py = 0.5 * h - (f * Yc / Zc) * 0.5 * h
         return CGPoint(x: CGFloat(px), y: CGFloat(py))
     }
