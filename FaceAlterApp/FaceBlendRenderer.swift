@@ -38,7 +38,7 @@ enum FaceBlendRenderer {
             return nil
         }
 
-        let size = base.size
+        let size = CGSize(width: baseCG.width, height: baseCG.height)
         let context = sharedCIContext
 
         let baseCI = CIImage(cgImage: baseCG)
