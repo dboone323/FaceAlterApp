@@ -8,6 +8,8 @@ enum FaceBlendMode: String, CaseIterable, Identifiable {
     case multiply = "Multiply"
     case screen = "Screen"
     case softLight = "Soft Light"
+    case isolateSubject = "Isolate Subject"
+    case blurBackground = "Blur Background"
 
     var id: String { rawValue }
 }
@@ -19,9 +21,6 @@ struct FaceBlendSettings: Sendable {
     var brightness: CGFloat = 0
     var contrast: CGFloat = 1
     var temperature: CGFloat = 0
-    /// Optional on-device person-segmentation mask (grayscale, white = person).
-    /// When provided, the blend mask follows the real head/hair silhouette
-    /// instead of the bbox ellipse, killing the "pasted-on" sticker look.
     var segmentationMask: CGImage? = nil
 }
 
@@ -42,16 +41,23 @@ enum FaceBlendRenderer {
         let context = sharedCIContext
 
         let baseCI = CIImage(cgImage: baseCG)
-        var overlayCI = CIImage(cgImage: overlayCG)
-        
-        // Phase 3 & 1: Generate feathered face mask with optional inner mouth cavity cutout
+        let overlayCI = CIImage(cgImage: overlayCG)
+
+        switch settings.mode {
+        case .isolateSubject, .blurBackground:
+            return blendedSubjectImage(base: baseCI,
+                                       overlay: overlayCI,
+                                       faceRect: faceRect,
+                                       size: size,
+                                       settings: settings,
+                                       innerLips: innerLips)
+        default:
+            break
+        }
+
         let maskCG = featheredFaceMask(size: size, faceRect: faceRect, featherPoints: settings.edgeFeather, innerLips: innerLips)
         var maskCI = CIImage(cgImage: maskCG)
 
-        // Phase 3b: If an on-device person-segmentation mask is available, clip
-        // the feathered bbox mask to the real head/hair silhouette. This removes
-        // the oval "sticker" edge so the swapped face sits inside the actual
-        // head outline (realistic 3D-filter technique).
         if let segCG = settings.segmentationMask {
             let segCI = CIImage(cgImage: segCG)
             let scaleX = size.width / segCI.extent.width
@@ -62,17 +68,15 @@ enum FaceBlendRenderer {
             maskCI = clipped
         }
 
-        // Phase 3: Poisson Blending Simulation via Localized Border Ring Color Matching
         let ringCG = borderRingMask(size: size, faceRect: faceRect, featherPoints: settings.edgeFeather)
         let ringCI = CIImage(cgImage: ringCG)
-        
-        overlayCI = colorCorrected(overlayCI,
-                                   relativeTo: baseCI,
-                                   targetRect: faceRect,
-                                   borderMask: ringCI,
-                                   settings: settings)
 
-        // Phase 4: Apply out-of-bounds / user strength fading to mask alpha
+        let corrected = colorCorrected(overlayCI,
+                                       relativeTo: baseCI,
+                                       targetRect: faceRect,
+                                       borderMask: ringCI,
+                                       settings: settings)
+
         if settings.strength < 0.999 {
             maskCI = maskCI.applyingFilter("CIColorMatrix",
                                            parameters: [
@@ -80,17 +84,14 @@ enum FaceBlendRenderer {
                                            ])
         }
 
-        var blended = applyBlend(base: baseCI, overlay: overlayCI, mask: maskCI, mode: settings.mode)
+        var blended = applyBlend(base: baseCI, overlay: corrected, mask: maskCI, mode: settings.mode)
 
-        // Phase 5: Detail Sharpening & Upscaling
-        // Restore fine eyebrow, eyelash, and lip skin textures lost during TPS bilinear interpolation stretching
         let sharpened = blended.applyingFilter("CIUnsharpMask",
                                                parameters: [
                                                 "inputRadius": 1.5,
                                                 "inputIntensity": 0.8
                                                ])
-        
-        // Blend sharpened area smoothly within faceRect so surrounding background isn't over-sharpened
+
         blended = sharpened.applyingFilter("CIBlendWithMask",
                                            parameters: [
                                             "inputBackgroundImage": blended,
@@ -101,6 +102,58 @@ enum FaceBlendRenderer {
             return nil
         }
 
+        return NSImage(cgImage: outputCG, size: size)
+    }
+
+    private static func blendedSubjectImage(base: CIImage,
+                                            overlay: CIImage,
+                                            faceRect: CGRect,
+                                            size: CGSize,
+                                            settings: FaceBlendSettings,
+                                            innerLips: [CGPoint]? = nil) -> NSImage? {
+        guard let personMask = settings.segmentationMask else {
+            let maskCG = featheredFaceMask(size: size, faceRect: faceRect, featherPoints: settings.edgeFeather, innerLips: innerLips)
+            guard let output = sharedCIContext.createCGImage(base, from: CGRect(origin: .zero, size: size)) else { return nil }
+            return NSImage(cgImage: output, size: size)
+        }
+
+        let segCI = CIImage(cgImage: personMask)
+        let scaleX = size.width / segCI.extent.width
+        let scaleY = size.height / segCI.extent.height
+        let scaledMask = segCI.transformed(by: CGAffineTransform(scaleX: scaleX, y: scaleY))
+
+        let background = base.applyingFilter("CIGaussianBlur", parameters: ["inputRadius": 14])
+        let composite: CIImage
+
+        switch settings.mode {
+        case .blurBackground:
+            let personLayer = base.applyingFilter("CIBlendWithMask",
+                                                  parameters: [
+                                                    "inputBackgroundImage": background,
+                                                    "inputMaskImage": scaledMask
+                                                  ])
+            let faceMaskCG = featheredFaceMask(size: size, faceRect: faceRect, featherPoints: settings.edgeFeather, innerLips: innerLips)
+            let faceMaskCI = CIImage(cgImage: faceMaskCG)
+            let pixelFace = overlay.applyingFilter("CIColorMatrix",
+                                                    parameters: ["inputAVector": CIVector(x: 0, y: 0, z: 0, w: settings.strength)])
+            composite = pixelFace.applyingFilter("CIBlendWithMask",
+                                                  parameters: [
+                                                    "inputBackgroundImage": personLayer,
+                                                    "inputMaskImage": faceMaskCI
+                                                  ])
+        case .isolateSubject:
+            composite = base.applyingFilter("CIBlendWithMask",
+                                            parameters: [
+                                              "inputBackgroundImage": background,
+                                              "inputMaskImage": scaledMask
+                                            ])
+        default:
+            composite = base
+        }
+
+        guard let outputCG = sharedCIContext.createCGImage(composite, from: CGRect(origin: .zero, size: size)) else {
+            return nil
+        }
         return NSImage(cgImage: outputCG, size: size)
     }
 
@@ -129,7 +182,6 @@ enum FaceBlendRenderer {
         context.setFillColor(red: 1, green: 1, blue: 1, alpha: 1)
         context.fillEllipse(in: ellipseRect)
 
-        // Subtract inner lips cavity so teeth/dark cavity from base feed show through naturally
         if let innerLips = innerLips, innerLips.count >= 6 {
             context.setFillColor(red: 0, green: 0, blue: 0, alpha: 1)
             let path = CGMutablePath()
@@ -166,7 +218,6 @@ enum FaceBlendRenderer {
         context.setFillColor(red: 0, green: 0, blue: 0, alpha: 1)
         context.fill(CGRect(x: 0, y: 0, width: size.width, height: size.height))
 
-        // Outer boundary ring around face mask edge
         let outerRect = faceRect.insetBy(dx: -featherPoints * 1.5, dy: -featherPoints * 1.6)
         context.setFillColor(red: 1, green: 1, blue: 1, alpha: 1)
         context.fillEllipse(in: outerRect)
@@ -184,7 +235,6 @@ enum FaceBlendRenderer {
                                        targetRect: CGRect,
                                        borderMask: CIImage,
                                        settings: FaceBlendSettings) -> CIImage {
-        // Sample base skin vs overlay boundary ring to simulate Poisson gradient matching
         guard let baseMean = meanColor(of: base, maskedBy: borderMask),
               let overlayMean = meanColor(of: overlay, maskedBy: borderMask) else {
             return overlay
@@ -228,12 +278,12 @@ enum FaceBlendRenderer {
                                           parameters: [
                                             "inputBackgroundImage": maskImage
                                           ])
-        
+
         guard let areaFilter = CIFilter(name: "CIAreaAverage") else { return nil }
         areaFilter.setValue(masked, forKey: kCIInputImageKey)
         areaFilter.setValue(CIVector(cgRect: extent), forKey: kCIInputExtentKey)
         guard let outputImage = areaFilter.outputImage else { return nil }
-        
+
         let context = sharedCIContext
         var bitmap = [UInt8](repeating: 0, count: 4)
         context.render(outputImage,
@@ -242,12 +292,12 @@ enum FaceBlendRenderer {
                        bounds: CGRect(x: 0, y: 0, width: 1, height: 1),
                        format: .RGBA8,
                        colorSpace: CGColorSpaceCreateDeviceRGB())
-        
+
         guard let maskAreaFilter = CIFilter(name: "CIAreaAverage") else { return nil }
         maskAreaFilter.setValue(maskImage, forKey: kCIInputImageKey)
         maskAreaFilter.setValue(CIVector(cgRect: extent), forKey: kCIInputExtentKey)
         guard let maskOutput = maskAreaFilter.outputImage else { return nil }
-        
+
         var maskBitmap = [UInt8](repeating: 0, count: 4)
         context.render(maskOutput,
                        toBitmap: &maskBitmap,
@@ -255,23 +305,20 @@ enum FaceBlendRenderer {
                        bounds: CGRect(x: 0, y: 0, width: 1, height: 1),
                        format: .RGBA8,
                        colorSpace: CGColorSpaceCreateDeviceRGB())
-        
+
         let maskAverage = CGFloat(maskBitmap[0]) / 255.0
         guard maskAverage > 0.005 else {
             return (red: CGFloat(bitmap[0]) / 255.0,
                     green: CGFloat(bitmap[1]) / 255.0,
                     blue: CGFloat(bitmap[2]) / 255.0)
         }
-        
+
         return (red: (CGFloat(bitmap[0]) / 255.0) / maskAverage,
                 green: (CGFloat(bitmap[1]) / 255.0) / maskAverage,
                 blue: (CGFloat(bitmap[2]) / 255.0) / maskAverage)
     }
 
     private static func applyBlend(base: CIImage, overlay: CIImage, mask: CIImage, mode: FaceBlendMode) -> CIImage {
-        // CIBlendWithMask has no blend-mode parameter. To honor the selected
-        // mode we first combine overlay+base with the matching blend-mode filter,
-        // then composite that result over the base through the feathered mask.
         let combined: CIImage
         switch mode {
         case .normal:
@@ -288,6 +335,8 @@ enum FaceBlendRenderer {
         case .overlay:
             combined = overlay.applyingFilter("CIOverlayBlendMode",
                                               parameters: [kCIInputBackgroundImageKey: base])
+        case .isolateSubject, .blurBackground:
+            combined = base
         }
 
         return combined.applyingFilter("CIBlendWithMask",
@@ -304,8 +353,6 @@ enum FaceBlendRenderer {
             return cgImage
         }
         let colorSpace = cgImage.colorSpace ?? CGColorSpaceCreateDeviceRGB()
-        // Validate that a bitmap context can be created for this image's
-        // color space / pixel layout before running the CI blur path.
         guard CGContext(data: nil,
                         width: width,
                         height: height,

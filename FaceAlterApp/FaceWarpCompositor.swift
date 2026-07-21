@@ -95,9 +95,7 @@ enum FaceWarpCompositor {
             ?? HeadPoseEstimator.estimate(referencePhotoStore.currentReferenceObservation)
 
         var sourcePoints = refLandmarks
-        var use3DRotation = false
         if let livePose = livePose, let refPose = refPose {
-            use3DRotation = true
             let clamp: (Float) -> Float = { max(-0.6, min(0.6, $0)) }
             let targetYaw = clamp(livePose.yaw - refPose.yaw) * 0.6
             let targetPitch = clamp(livePose.pitch - refPose.pitch) * 0.5

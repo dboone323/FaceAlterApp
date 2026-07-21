@@ -303,12 +303,6 @@ struct WarpScreen: View {
                 settings: settings,
                 filter: selectedFilter
             )
-            let dt = Date.timeIntervalSinceReferenceDate - t0
-            if let img = image {
-                let rep = img.representations.first
-                let bpp = rep is NSBitmapImageRep ? (rep as! NSBitmapImageRep).bitsPerSample : 0
-            } else {
-            }
             self.blendedImage = image
             if let image = image {
                 await processNewFrame(image)

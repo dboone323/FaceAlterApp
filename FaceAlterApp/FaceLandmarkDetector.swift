@@ -34,26 +34,28 @@ final class FaceLandmarkDetector: ObservableObject {
     nonisolated func detect(sampleBuffer: CMSampleBuffer) {
         guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
 
-        let request = VNDetectFaceLandmarksRequest()
-        let handler = VNImageRequestHandler(cvPixelBuffer: pixelBuffer, orientation: .up, options: [:])
-
-        var localObservation: VNFaceObservation?
-        var localPoints: [CGPoint] = []
-        var localYaw: Float = 0
-
         visionQueue.async { [weak self] in
             guard let self else { return }
-            try? handler.perform([request])
-            let observation = request.results?.first as? VNFaceObservation
-            let points: [CGPoint]
-            let yaw: Float
-            if let obs = observation,
-               let raw = obs.landmarks?.allPoints?.normalizedPoints, !raw.isEmpty {
-                let b = obs.boundingBox
-                points = raw.map { CGPoint(x: b.minX + $0.x * b.width,
-                                                y: b.minY + $0.y * b.height) }
-                yaw = ReferencePhotoStore.calculateYaw(observation: obs)
-            } else {
+            let request = VNDetectFaceLandmarksRequest()
+            let handler = VNImageRequestHandler(cvPixelBuffer: pixelBuffer, orientation: .up, options: [:])
+
+            var observation: VNFaceObservation?
+            var points: [CGPoint] = []
+            var yaw: Float = 0
+
+            do {
+                try handler.perform([request])
+                observation = request.results?.first as? VNFaceObservation
+                if let obs = observation,
+                   let raw = obs.landmarks?.allPoints?.normalizedPoints,
+                   !raw.isEmpty {
+                    let b = obs.boundingBox
+                    points = raw.map { CGPoint(x: b.minX + $0.x * b.width,
+                                                    y: b.minY + $0.y * b.height) }
+                    yaw = ReferencePhotoStore.calculateYaw(observation: obs)
+                }
+            } catch {
+                observation = nil
                 points = []
                 yaw = 0
             }
