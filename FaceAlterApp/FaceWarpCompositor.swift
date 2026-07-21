@@ -95,19 +95,18 @@ enum FaceWarpCompositor {
             ?? HeadPoseEstimator.estimate(referencePhotoStore.currentReferenceObservation)
 
         var sourcePoints = refLandmarks
+        var use3DRotation = false
         if let livePose = livePose, let refPose = refPose {
+            use3DRotation = true
             let clamp: (Float) -> Float = { max(-0.6, min(0.6, $0)) }
             let targetYaw = clamp(livePose.yaw - refPose.yaw) * 0.6
             let targetPitch = clamp(livePose.pitch - refPose.pitch) * 0.5
             let targetRoll = clamp(livePose.roll - refPose.roll) * 0.6
-            // Low-pass the delta so it eases toward the target across frames.
             let a: Float = 0.35
             Self.smoothedDelta.yaw += a * (targetYaw - Self.smoothedDelta.yaw)
             Self.smoothedDelta.pitch += a * (targetPitch - Self.smoothedDelta.pitch)
             Self.smoothedDelta.roll += a * (targetRoll - Self.smoothedDelta.roll)
 
-            // Centre the reference landmarks on their centroid (normalised,
-            // bottom-left -> centred, y-up) so the rotation pivots on the face.
             let cx = refLandmarks.map { $0.x }.reduce(0, +) / CGFloat(refLandmarks.count)
             let cy = refLandmarks.map { $0.y }.reduce(0, +) / CGFloat(refLandmarks.count)
             let centred = refLandmarks.map { CGPoint(x: $0.x - cx, y: $0.y - cy) }

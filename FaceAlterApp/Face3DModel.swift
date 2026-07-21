@@ -439,7 +439,7 @@ struct Face3DModel {
             let Xc = x2 + pose.tx
             let Yc = y2 + pose.ty
             let Zc = z2 + dist
-            let px = (f * Xc / Zc) * 0.5 * h + 0.5 * w
+            let px = (f * Xc / Zc) * 0.5 * w + 0.5 * w
             let py = 0.5 * h - (f * Yc / Zc) * 0.5 * h
             return CGPoint(x: CGFloat(px), y: CGFloat(py))
         }
