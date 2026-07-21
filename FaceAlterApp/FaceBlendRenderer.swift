@@ -112,7 +112,6 @@ enum FaceBlendRenderer {
                                             settings: FaceBlendSettings,
                                             innerLips: [CGPoint]? = nil) -> NSImage? {
         guard let personMask = settings.segmentationMask else {
-            let maskCG = featheredFaceMask(size: size, faceRect: faceRect, featherPoints: settings.edgeFeather, innerLips: innerLips)
             guard let output = sharedCIContext.createCGImage(base, from: CGRect(origin: .zero, size: size)) else { return nil }
             return NSImage(cgImage: output, size: size)
         }

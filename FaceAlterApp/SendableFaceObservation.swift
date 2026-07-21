@@ -30,3 +30,17 @@ struct SendableSampleBuffer: @unchecked Sendable {
         self.buffer = buffer
     }
 }
+
+/// Safe wrapper for crossing concurrency boundaries with a `CVPixelBuffer`.
+///
+/// `CVImageBuffer`/`CVPixelBuffer` is a Core Video reference type that is
+/// not `Sendable`. It is created outside the DispatchQueue closure and only
+/// consumed read-only on Vision, so wrapping it in `@unchecked Sendable`
+/// documents that single-owner handoff.
+struct SendablePixelBuffer: @unchecked Sendable {
+    let value: CVPixelBuffer?
+
+    init(value: CVPixelBuffer?) {
+        self.value = value
+    }
+}

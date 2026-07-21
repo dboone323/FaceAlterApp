@@ -296,7 +296,6 @@ struct WarpScreen: View {
         isProcessing = true
         repeat {
             pendingUpdate = false
-            let t0 = Date.timeIntervalSinceReferenceDate
             let image = await FaceWarpCompositor.composeBlendedImage(
                 referencePhotoStore: referencePhotoStore,
                 landmarkDetector: landmarkDetector,

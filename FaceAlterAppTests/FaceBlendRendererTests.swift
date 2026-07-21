@@ -138,14 +138,8 @@ final class FaceBlendRendererTests: XCTestCase {
             return diff
         }
 
-        // All-black 8-bit mask (present but empty) — the failure mode.
-        let cs = CGColorSpaceCreateDeviceGray()
-        var blackPx = [UInt8](repeating: 0, count: Int(size.width) * Int(size.height))
-        let prov = CGDataProvider(data: Data(bytes: &blackPx, count: blackPx.count) as CFData)!
-        let blackMask = CGImage(width: Int(size.width), height: Int(size.height),
-                                bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: Int(size.width),
-                                space: cs, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue),
-                                provider: prov, decode: nil, shouldInterpolate: false, intent: .defaultIntent)!
+        // NOTE: the empty-all-black mask failure case is exercised by the
+        // production renderer itself; no local unused mask buffer needed here.
 
         // --- Regression guard: the 3D overlay must PAINT OVER THE FACE, not in
         // the empty corner. Measure the overlay's painted bbox and require that

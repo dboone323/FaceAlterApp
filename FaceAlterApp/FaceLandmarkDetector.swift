@@ -34,10 +34,18 @@ final class FaceLandmarkDetector: ObservableObject {
     nonisolated func detect(sampleBuffer: CMSampleBuffer) {
         guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
 
+        // Both `pixelBuffer` and `sampleBuffer` are non-Sendable. Wrap them
+        // in @unchecked Sendable containers before crossing the DispatchQueue
+        // closure boundary; unwrap on the other side.
+        let sendablePixelBuffer = SendablePixelBuffer(value: pixelBuffer)
+        let sendableSampleBuffer = SendableSampleBuffer(buffer: sampleBuffer)
+
         visionQueue.async { [weak self] in
             guard let self else { return }
+            guard let localPixelBuffer = sendablePixelBuffer.value else { return }
+
             let request = VNDetectFaceLandmarksRequest()
-            let handler = VNImageRequestHandler(cvPixelBuffer: pixelBuffer, orientation: .up, options: [:])
+            let handler = VNImageRequestHandler(cvPixelBuffer: localPixelBuffer, orientation: .up, options: [:])
 
             var observation: VNFaceObservation?
             var points: [CGPoint] = []
@@ -61,14 +69,13 @@ final class FaceLandmarkDetector: ObservableObject {
             }
 
             let sendable = observation.map { SendableFaceObservation(observation: $0) }
-            let sendableBuffer = SendableSampleBuffer(buffer: sampleBuffer)
 
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 self.currentObservation = sendable?.observation
                 self.landmarkPoints = points.isEmpty ? nil : points
                 self.smoothedLandmarks = self.smooth(points: points.isEmpty ? nil : points)
-                self.lastSampleBuffer = sendableBuffer.buffer
+                self.lastSampleBuffer = sendableSampleBuffer.buffer
                 self.currentYaw = yaw
             }
         }
