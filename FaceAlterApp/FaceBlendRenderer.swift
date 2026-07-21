@@ -53,11 +53,12 @@ enum FaceBlendRenderer {
         // the oval "sticker" edge so the swapped face sits inside the actual
         // head outline (realistic 3D-filter technique).
         if let segCG = settings.segmentationMask {
-            let segCI = CIImage(cgImage: segCG).cropped(to: CGRect(origin: .zero, size: size))
-            // Grayscale person mask -> alpha; min() keeps the softer of the two
-            // so the feather falloff is preserved where the silhouette is wider.
+            let segCI = CIImage(cgImage: segCG)
+            let scaleX = size.width / segCI.extent.width
+            let scaleY = size.height / segCI.extent.height
+            let scaled = segCI.transformed(by: CGAffineTransform(scaleX: scaleX, y: scaleY))
             let clipped = maskCI.applyingFilter("CIMinimumCompositing",
-                                                parameters: [kCIInputBackgroundImageKey: segCI])
+                                                parameters: [kCIInputBackgroundImageKey: scaled])
             maskCI = clipped
         }
 
