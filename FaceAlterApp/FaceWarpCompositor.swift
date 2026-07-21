@@ -229,9 +229,14 @@ enum FaceWarpCompositor {
                                                      overlay: warpedImage,
                                                      faceRect: liveFaceRect,
                                                      settings: adjustedSettings,
-                                                     innerLips: mappedLips) ?? liveImage
-
-        return FilterPipeline.apply(filter: filter, to: blended)
+                                                     innerLips: mappedLips)
+        if blended == nil {
+            print("stage=9 blend=nil base=\(liveCG.width)x\(liveCG.height) overlay=\(warpedImage.size.width)x\(warpedImage.size.height) rect=\(liveFaceRect)")
+        } else {
+            print("stage=9 blend=ok strength=\(adjustedSettings.strength) feather=\(adjustedSettings.edgeFeather) mode=\(adjustedSettings.mode) segMask=\(adjustedSettings.segmentationMask != nil)")
+        }
+        let final = blended ?? liveImage
+        return FilterPipeline.apply(filter: filter, to: final)
     }
 
     /// PRIMARY overlay: fit a real 3D head pose from the live face landmarks via
