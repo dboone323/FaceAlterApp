@@ -121,8 +121,8 @@ final class PerspectiveEvidenceTests: XCTestCase {
         mean /= Float(relitDown.rgba.count / 4)
         XCTAssertGreaterThan(mean, 170, "relit mean should rise toward the bright scene")
         // Save a relighting evidence PNG for human/vision inspection.
-        if let ciRef = CIImage(cgImage: ref) as CIImage?,
-           let outCG = FaceBlendRenderer.sharedCIContext.createCGImage(relit, from: relit.extent) {
+        let softCtx = CIContext(options: [.useSoftwareRenderer: true])
+        if let outCG = softCtx.createCGImage(relit, from: relit.extent) {
             save(NSImage(cgImage: outCG, size: NSSize(width: ref.width, height: ref.height)),
                  to: URL(fileURLWithPath: "/tmp/relighting_evidence.png"))
         }
