@@ -45,13 +45,13 @@ struct WarpScreen: View {
 
     var body: some View {
         ZStack {
+            CameraView(session: cameraModel.session)
+                .edgesIgnoringSafeArea(.all)
+
             if let image = blendedImage {
                 Image(nsImage: image)
                     .resizable()
                     .scaledToFit()
-                    .edgesIgnoringSafeArea(.all)
-            } else {
-                CameraView(session: cameraModel.session)
                     .edgesIgnoringSafeArea(.all)
             }
 
