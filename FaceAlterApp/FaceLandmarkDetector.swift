@@ -41,36 +41,34 @@ final class FaceLandmarkDetector: ObservableObject {
         var localPoints: [CGPoint] = []
         var localYaw: Float = 0
 
-        visionQueue.sync {
+        visionQueue.async { [weak self] in
+            guard let self else { return }
             try? handler.perform([request])
-            localObservation = request.results?.first as? VNFaceObservation
-            // Vision `allPoints.normalizedPoints` are normalized to the face
-            // bounding box. Convert to FULL-IMAGE normalized coordinates (still
-            // bottom-left origin) so live and reference landmarks share one space
-            // for full-frame warping.
-            if let obs = localObservation,
+            let observation = request.results?.first as? VNFaceObservation
+            let points: [CGPoint]
+            let yaw: Float
+            if let obs = observation,
                let raw = obs.landmarks?.allPoints?.normalizedPoints, !raw.isEmpty {
                 let b = obs.boundingBox
-                localPoints = raw.map { CGPoint(x: b.minX + $0.x * b.width,
+                points = raw.map { CGPoint(x: b.minX + $0.x * b.width,
                                                 y: b.minY + $0.y * b.height) }
+                yaw = ReferencePhotoStore.calculateYaw(observation: obs)
             } else {
-                localPoints = []
+                points = []
+                yaw = 0
             }
-            localYaw = ReferencePhotoStore.calculateYaw(observation: localObservation)
-        }
 
-        let sendable = localObservation.map { SendableFaceObservation(observation: $0) }
-        let sendableBuffer = SendableSampleBuffer(buffer: sampleBuffer)
-        let points = localPoints
-        let yaw = localYaw
+            let sendable = observation.map { SendableFaceObservation(observation: $0) }
+            let sendableBuffer = SendableSampleBuffer(buffer: sampleBuffer)
 
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            self.currentObservation = sendable?.observation
-            self.landmarkPoints = points.isEmpty ? nil : points
-            self.smoothedLandmarks = self.smooth(points: points.isEmpty ? nil : points)
-            self.lastSampleBuffer = sendableBuffer.buffer
-            self.currentYaw = yaw
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.currentObservation = sendable?.observation
+                self.landmarkPoints = points.isEmpty ? nil : points
+                self.smoothedLandmarks = self.smooth(points: points.isEmpty ? nil : points)
+                self.lastSampleBuffer = sendableBuffer.buffer
+                self.currentYaw = yaw
+            }
         }
     }
 
