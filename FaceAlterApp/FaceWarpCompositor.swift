@@ -227,9 +227,6 @@ enum FaceWarpCompositor {
                                                      faceRect: liveFaceRect,
                                                      settings: adjustedSettings,
                                                      innerLips: mappedLips)
-        if blended == nil {
-        } else {
-        }
         let final = blended ?? liveImage
         return FilterPipeline.apply(filter: filter, to: final)
     }
