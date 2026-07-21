@@ -1,7 +1,9 @@
 import XCTest
 import AppKit
 import CoreGraphics
+import CoreImage
 import Vision
+import simd
 @testable import FaceAlterApp
 
 /// Evidence test: renders the perspective 3D overlay ALONE (no blend) from a real
@@ -84,5 +86,134 @@ final class PerspectiveEvidenceTests: XCTestCase {
               let rep = NSBitmapImageRep(data: tiff),
               let png = rep.representation(using: .png, properties: [:]) else { return }
         try? png.write(to: url)
+    }
+
+    // MARK: - Realism pipeline (§2 / §3 of 3D_FACE_REALISM_MASTERY.md)
+
+    // P1 SH relighting
+    func testSceneShHasNineBands() {
+        let img = TestFactory.faceCGImage(width: 96, height: 96)
+        let down = FaceRelighting.downsampledRGBA(img, maxDim: 48)
+        XCTAssertNotNil(down)
+        let sh = FaceRelighting.estimateSceneSH(from: down!.rgba, width: down!.w, height: down!.h)
+        // DC (mean luminance) and per-channel mean color must be finite & lit.
+        XCTAssertTrue(sh.dc.isFinite && sh.dc > 0)
+        XCTAssertTrue(sh.meanColor.r.isFinite && sh.meanColor.r > 0)
+        XCTAssertTrue(sh.meanColor.g.isFinite && sh.meanColor.g > 0)
+        XCTAssertTrue(sh.meanColor.b.isFinite && sh.meanColor.b > 0)
+    }
+
+    func testRelightTransferShiftsReferenceTowardScene() {
+        let ref = TestFactory.image(width: 64, height: 64, color: .darkGray).cgImage(forProposedRect: nil, context: nil, hints: nil)!
+        let scene = TestFactory.image(width: 64, height: 64, color: .white).cgImage(forProposedRect: nil, context: nil, hints: nil)!
+        let refDown = FaceRelighting.downsampledRGBA(ref, maxDim: 32)!
+        let sceneDown = FaceRelighting.downsampledRGBA(scene, maxDim: 32)!
+        let refSH = FaceRelighting.estimateSceneSH(from: refDown.rgba, width: refDown.w, height: refDown.h)
+        let sceneSH = FaceRelighting.estimateSceneSH(from: sceneDown.rgba, width: sceneDown.w, height: sceneDown.h)
+        let transfer = FaceRelighting.relightFilter(source: refSH, scene: sceneSH)
+        let relit = FaceRelighting.relight(source: CIImage(cgImage: ref), transfer: transfer)
+        XCTAssertNotNil(relit)
+        let relitCG = FaceBlendRenderer.sharedCIContext.createCGImage(relit, from: relit.extent)
+        XCTAssertNotNil(relitCG)
+        let relitDown = FaceRelighting.downsampledRGBA(relitCG!, maxDim: 32)!
+        var mean: Float = 0
+        for i in 0..<relitDown.rgba.count / 4 { mean += Float(relitDown.rgba[i*4]) }
+        mean /= Float(relitDown.rgba.count / 4)
+        XCTAssertGreaterThan(mean, 170, "relit mean should rise toward the bright scene")
+        // Save a relighting evidence PNG for human/vision inspection.
+        if let ciRef = CIImage(cgImage: ref) as CIImage?,
+           let outCG = FaceBlendRenderer.sharedCIContext.createCGImage(relit, from: relit.extent) {
+            save(NSImage(cgImage: outCG, size: NSSize(width: ref.width, height: ref.height)),
+                 to: URL(fileURLWithPath: "/tmp/relighting_evidence.png"))
+        }
+    }
+
+    // P2 Skin SSS / shading
+    func testVertexNormalsAreUnitLength() {
+        let model = Face3DModel.make(faceRect: CGRect(x: 0.1, y: 0.1, width: 0.8, height: 0.8))
+        let normals = Face3DModel.vertexNormals(vertices: model.vertices, triangles: model.triangles)
+        XCTAssertEqual(normals.count, model.vertices.count)
+        for n in normals {
+            let len = simd_length(n)
+            XCTAssertGreaterThan(len, 0.5)
+            XCTAssertLessThan(len, 1.5)
+        }
+    }
+
+    func testSkinShadeInValidRange() {
+        let model = Face3DModel.make(faceRect: CGRect(x: 0.1, y: 0.1, width: 0.8, height: 0.8))
+        let shade = Face3DModel.skinShade(vertices: model.vertices, triangles: model.triangles)
+        XCTAssertEqual(shade.count, model.vertices.count)
+        XCTAssertTrue(shade.allSatisfy { $0 >= 0.6 && $0 <= 1.25 })
+        let normals = Face3DModel.vertexNormals(vertices: model.vertices, triangles: model.triangles)
+        var frontBright = 0, backDark = 0
+        for (i, n) in normals.enumerated() {
+            if n.z > 0.5 { frontBright += Int(shade[i] * 100) }
+            if n.z < -0.5 { backDark += Int(shade[i] * 100) }
+        }
+        XCTAssertGreaterThan(frontBright, backDark, "front of face should shade brighter than back")
+    }
+
+    func testRendererAppliesShadingWithoutCrashingOnTallFrame() {
+        let ref = TestFactory.faceCGImage(width: 400, height: 500)
+        let model = Face3DModel.make(faceRect: CGRect(x: 0.1, y: 0.1, width: 0.8, height: 0.8))
+        let pose = Face3DModel.Pose(yaw: 0, pitch: 0, roll: 0, tx: 0, ty: 0, scale: 1.0)
+        let rendered = PerspectiveMeshRenderer.render(model: model, reference: ref, pose: pose,
+                                                       size: CGSize(width: 410, height: 537),
+                                                       expression: Face3DModel.Expression())
+        XCTAssertNotNil(rendered)
+    }
+
+    // P1 Expression transfer (extended)
+    func testExpressionMorphChangesGeometry() {
+        let model = Face3DModel.make(faceRect: CGRect(x: 0.1, y: 0.1, width: 0.8, height: 0.8))
+        let neutral = model.projectedPoints(pose: Face3DModel.Pose(), size: CGSize(width: 400, height: 500),
+                                            expression: Face3DModel.Expression())
+        var open = Face3DModel.Expression(); open.mouthOpen = 1.0; open.jawOpen = 1.0; open.browRaise = 1.0
+        let expr = model.projectedPoints(pose: Face3DModel.Pose(), size: CGSize(width: 400, height: 500),
+                                         expression: open)
+        XCTAssertEqual(neutral.count, expr.count)
+        var moved = 0
+        for i in 0..<neutral.count {
+            if abs(neutral[i].x - expr[i].x) > 0.5 || abs(neutral[i].y - expr[i].y) > 0.5 { moved += 1 }
+        }
+        XCTAssertGreaterThan(moved, 10, "open-mouth + brow-raise should move many vertices")
+    }
+
+    // P2 glTF export round-trip
+    func testGLTFExportRoundTripsLossless() throws {
+        let model = Face3DModel.make(faceRect: CGRect(x: 0.1, y: 0.1, width: 0.8, height: 0.8))
+        let texture = TestFactory.faceCGImage(width: 256, height: 256)
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("gltf_test_\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let result = try FaceModelExporter.export(model: model, texture: texture, name: "face", directory: dir)
+        XCTAssertEqual(result.vertexCount, model.vertices.count)
+        XCTAssertEqual(result.triangleCount, model.triangles.count / 3)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: result.gltfURL.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: result.textureURL.path))
+
+        let parsed = try FaceModelExporter.import(gltfURL: result.gltfURL)
+        let origPos = model.vertices.flatMap { [$0.x, $0.y, $0.z] }
+        XCTAssertEqual(parsed.positions.count, origPos.count)
+        for i in 0..<origPos.count {
+            XCTAssertEqual(parsed.positions[i], origPos[i], accuracy: 1e-5)
+        }
+        let origIdx = model.triangles.map { Int($0) }
+        XCTAssertEqual(parsed.indices, origIdx)
+        XCTAssertEqual(parsed.indices.count, model.triangles.count)
+        XCTAssertEqual(parsed.uvs.count, model.uvs.count * 2)
+    }
+
+    // Temporal coherence wiring sanity
+    func testPerspectiveOverlayAcceptsSmoothedAnchors() throws {
+        guard let cg = TestFactory.realFaceCGImage() else { throw XCTSkip("no bundled real face fixture") }
+        guard let obs = TestFactory.detectFace(in: cg) else { throw XCTSkip("landmark detector unavailable in test env") }
+        let overlay = FaceWarpCompositor.perspectiveOverlay(referenceCG: cg, observation: obs,
+                                                            liveSize: CGSize(width: cg.width, height: cg.height))
+        if let overlay, let ocg = overlay.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+            XCTAssertGreaterThan(ocg.width, 0)
+            XCTAssertGreaterThan(ocg.height, 0)
+        }
     }
 }

@@ -113,3 +113,43 @@ Studio✅(face+segmentation guides), Khronos glTF✅, Google model-viewer✅, Go
 OpenCV✅, Scratchapixel✅, Metal by Example✅, raywenderlich✅, FLAME model✅.
 (404/JS-shell/403, not cited: Compositor Services, MediaPipe face-mesh guide URL, NVIDIA AR,
 ShaderToy, some Wikipedia sub-pages, guessed arxiv IDs.)
+
+## 7. 3DMM hardening — current limitation (to be addressed in a future pass)
+
+> **What we have now:** The app fits a *canonical* face mesh (a dense grid with a z-bulge)
+> to the 5 detected landmarks using an iterative 2D→3D PnP-style solver (`Face3DFitter`).
+> No trained basis model is involved in this pass. This is sometimes called a "zero-shot" or
+> "template" fit: we deform a generic mesh to match the observed landmarks.
+
+> **What a full 3DMM adds:** A real 3D Morphable Model (e.g. BFM, FLAME, or a custom PCA
+> basis learned from thousands of scans) parameterises the face as
+> `mesh = mean + U·(shape_coeffs) + V·(expr_coeffs)`. Fitting that model requires solving for
+> the identity coefficients (often 50–200 dims), expression coefficients (often 12–50 dims),
+> and 6-DoF pose — typically via a differentiable renderer loop or a statistically-principled
+> optimisation.
+
+> **Gap:** The current zero-shot fit lacks a statistical prior; identity and expression are
+> entangled in the mesh deformation, and there is no learned regularisation. For the immediate
+> app experience (single-frame overlay that tracks the head), this is functional and
+> lightweight. The docs above (§2 P2) set the direction for when a trained basis is added.
+
+## 8. TrueDepth / iOS port — platform-N/A
+
+> FaceAlterApp targets **macOS** and relies on a **plain RGB webcam**. Apple's TrueDepth
+> camera (found on iPhone/iPad Face ID modules) delivers a dense IR depth map + confidence
+> at 30–60 fps. That hardware is unavailable on macOS.
+
+> **What TrueDepth enables** that macOS RGB cannot:
+> - Dense per-pixel depth for accurate occlusions.
+> - IR-based landmark detection that is robust to ambient lighting changes.
+> - Native `ARFaceGeometry`/`ARSkeleton` without a learned model.
+
+> **Practical consequence:** The iOS port of this pipeline should switch the detector from
+> `VNDetectFaceLandmarksRequest` (2D, RGB) to `ARFaceTrackingConfiguration` + `ARAnchor`
+> callbacks, which hand back a fully-rigged `ARFaceGeometry` (vertices + blendShapeCoeffs)
+> plus precise pose. The 3DMM-fit path in this repo then becomes optional: the ARKit
+> geometry can be driven directly.
+
+> **On macOS, the RGB-only path is the ceiling.** The SH lighting proxy, SSS shading, and
+> temporal EMA all compensate for the missing depth signal, but they cannot reconstruct the
+> parts of the face that are never visible to a single RGB camera.

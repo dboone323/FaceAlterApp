@@ -23,6 +23,7 @@ enum PerspectiveMeshRenderer {
     private struct Shell {
         var pts: [CGPoint]          // projected vertices (pixel space)
         var uvPx: [CGPoint]         // per-vertex UV in the shell's texture pixels
+        var shade: [Float]          // per-vertex skin-shade factor (SSS/specular)
         var tris: [UInt16]          // shared triangle indices
         var texData: [UInt8]        // texture RGBA bytes (retained; pointer derived on use)
         var texW: Int
@@ -45,7 +46,9 @@ enum PerspectiveMeshRenderer {
         // Face shell: project + decode the reference texture.
         let facePts = model.projectedPoints(pose: pose, size: size, expression: expression)
         guard facePts.count == model.vertices.count else { return nil }
-        guard let faceShell = makeFaceShell(pts: facePts, model: model, reference: reference) else { return nil }
+        let faceShade = Face3DModel.skinShade(vertices: model.vertices, triangles: model.triangles)
+        guard let faceShell = makeFaceShell(pts: facePts, uv: model.uvs, shade: faceShade,
+                                            model: model, reference: reference) else { return nil }
         shells.append(faceShell)
 
         // Mouth-interior shell: only when meaningfully open. It sits behind the
@@ -72,6 +75,7 @@ enum PerspectiveMeshRenderer {
                 shell.texData.withUnsafeBufferPointer { buf in
                     rasterizeTriangle(p0: shell.pts[i0], p1: shell.pts[i1], p2: shell.pts[i2],
                                       uv0: shell.uvPx[i0], uv1: shell.uvPx[i1], uv2: shell.uvPx[i2],
+                                      shade0: shell.shade[i0], shade1: shell.shade[i1], shade2: shell.shade[i2],
                                       ref: buf, refW: shell.texW, refH: shell.texH,
                                       width: width, height: height, pixels: &pixels)
                 }
@@ -91,7 +95,8 @@ enum PerspectiveMeshRenderer {
 
     // MARK: - Shell builders
 
-    private static func makeFaceShell(pts: [CGPoint], model: Face3DModel, reference: CGImage) -> Shell? {
+    private static func makeFaceShell(pts: [CGPoint], uv: [CGPoint], shade: [Float],
+                                       model: Face3DModel, reference: CGImage) -> Shell? {
         let refW = reference.width, refH = reference.height
         guard refW > 0, refH > 0 else { return nil }
         var refPixels = [UInt8](repeating: 0, count: refW * refH * 4)
@@ -100,12 +105,12 @@ enum PerspectiveMeshRenderer {
                                   bitsPerComponent: 8, bytesPerRow: refW * 4, space: cs,
                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         ctx.draw(reference, in: CGRect(x: 0, y: 0, width: refW, height: refH))
-        let uvPx: [CGPoint] = model.uvs.map { uv in
-            CGPoint(x: uv.x * CGFloat(refW), y: (1 - uv.y) * CGFloat(refH))
+        let uvPx: [CGPoint] = uv.map { uvp in
+            CGPoint(x: uvp.x * CGFloat(refW), y: (1 - uvp.y) * CGFloat(refH))
         }
         // Mean depth from canonical z (front face, so positive).
         let depth = model.vertices.map { $0.z }.reduce(0, +) / Float(model.vertices.count)
-        return Shell(pts: pts, uvPx: uvPx, tris: model.triangles, texData: refPixels,
+        return Shell(pts: pts, uvPx: uvPx, shade: shade, tris: model.triangles, texData: refPixels,
                      texW: refW, texH: refH, depth: -depth)   // negative so it sorts AFTER interior
     }
 
@@ -125,7 +130,10 @@ enum PerspectiveMeshRenderer {
         // larger depth => drawn later in the ascending painter's sort. Lips/jaw
         // remain around it, so the full lower face stays intact.
         let depth = interior.vertices.map { $0.z }.reduce(0, +) / Float(interior.vertices.count)
-        return Shell(pts: pts, uvPx: uvPx, tris: interior.triangles, texData: refPixels,
+        // Interior has no skin shading (it's teeth/tongue/cavity), so shade is
+        // uniform 1.0 — the rasterizer still interpolates it, leaving colors raw.
+        let shade = [Float](repeating: 1.0, count: interior.vertices.count)
+        return Shell(pts: pts, uvPx: uvPx, shade: shade, tris: interior.triangles, texData: refPixels,
                      texW: refW, texH: refH, depth: depth + 2.0)
     }
 
@@ -136,6 +144,7 @@ enum PerspectiveMeshRenderer {
     /// Overwrites (painter's algorithm: far shells drawn first, near last).
     private static func rasterizeTriangle(p0: CGPoint, p1: CGPoint, p2: CGPoint,
                                           uv0: CGPoint, uv1: CGPoint, uv2: CGPoint,
+                                          shade0: Float, shade1: Float, shade2: Float,
                                           ref: UnsafeBufferPointer<UInt8>, refW: Int, refH: Int,
                                           width: Int, height: Int, pixels: inout [UInt8]) {
         let minX = max(0, Int(floor(min(p0.x, p1.x, p2.x))))
@@ -160,10 +169,16 @@ enum PerspectiveMeshRenderer {
                 let v = w0 * uv0.y + w1 * uv1.y + w2 * uv2.y
                 let (r, g, b) = bilinear(ref: ref, refW: refW, refH: refH, u: u, v: v)
 
+                // Skin shading: interpolate the per-vertex shade (SSS wrap +
+                // specular) and multiply the texture color so the face reads as
+                // lit skin rather than a flat texture. (Metal compute would do
+                // this per-fragment, but Core Image path is real-time sufficient.)
+                let sh = w0 * CGFloat(shade0) + w1 * CGFloat(shade1) + w2 * CGFloat(shade2)
+
                 let idx = (y * width + x) * 4
-                pixels[idx]     = r
-                pixels[idx + 1] = g
-                pixels[idx + 2] = b
+                pixels[idx]     = UInt8(clamping: Int(CGFloat(r) * CGFloat(sh)))
+                pixels[idx + 1] = UInt8(clamping: Int(CGFloat(g) * CGFloat(sh)))
+                pixels[idx + 2] = UInt8(clamping: Int(CGFloat(b) * CGFloat(sh)))
                 pixels[idx + 3] = 255
             }
         }

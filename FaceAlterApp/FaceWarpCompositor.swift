@@ -9,6 +9,13 @@ enum FaceWarpCompositor {
     /// Low-pass state for the 3D pose delta (yaw/pitch/roll), eased across
     /// frames so head turns read smoothly instead of jittering.
     private static var smoothedDelta = HeadPose()
+    /// Low-pass state for the 3D anchor points, EMA'd across frames so the
+    /// fitted mesh tracks the head without per-frame jitter. Keyed to frame size
+    /// — reset when the live frame dimensions change so stale anchors from a
+    /// different resolution can't corrupt the fit (this is process-global state,
+    /// and tests call the path at multiple sizes).
+    private static var smoothedAnchors: [CGPoint]?
+    private static var smoothedAnchorsSize: CGSize?
     /// Full-frame face swap. The reference face is warped (TPS, reference
     /// landmarks -> live landmarks) at the LIVE frame resolution, then blended
     /// over the live frame through a feathered mask around the live face. Working
@@ -38,6 +45,22 @@ enum FaceWarpCompositor {
         let width = CGFloat(liveCG.width)
         let height = CGFloat(liveCG.height)
         let liveSize = CGSize(width: width, height: height)
+
+        // 2b. SH relighting (P1 of the realism map): the reference photo is lit
+        // by its own scene. Estimate the live-scene low-order SH from the live
+        // frame and relight the reference texture to match BEFORE we build the
+        // overlay, so the swapped face carries the room's lighting instead of
+        // its own. Without this the result reads as a "sticker."
+        var relitRef = referenceCG
+        if let liveDown = FaceRelighting.downsampledRGBA(liveCG, maxDim: 48),
+           let refDown = FaceRelighting.downsampledRGBA(referenceCG, maxDim: 48) {
+            let liveSH = FaceRelighting.estimateSceneSH(from: liveDown.rgba, width: liveDown.w, height: liveDown.h)
+            let refSH = FaceRelighting.estimateSceneSH(from: refDown.rgba, width: refDown.w, height: refDown.h)
+            let transfer = FaceRelighting.relightFilter(source: refSH, scene: liveSH)
+            if let relit = relightCGImage(referenceCG, transfer: transfer) {
+                relitRef = relit
+            }
+        }
 
         // 3. Landmarks are full-image normalized (bottom-left) in both stores.
         // Use the temporally-smoothed live landmarks so the warp doesn't jitter
@@ -151,13 +174,13 @@ enum FaceWarpCompositor {
         // face turns/nods/tilts with correct foreshortening (Part 2 of the
         // realistic-3D work). FALLBACK: the 2.5D-rotated 2D TPS warp below, used
         // whenever the 3D fit can't be formed (missing anchors, non-convergence).
-        var overlayImage: NSImage? = perspectiveOverlay(referenceCG: referenceCG,
+        var overlayImage: NSImage? = perspectiveOverlay(referenceCG: relitRef,
                                                         observation: landmarkDetector.currentObservation,
                                                         liveSize: liveSize)
 
         if overlayImage == nil {
             // FALLBACK: warp reference -> live geometry at full live-frame resolution.
-            let input = WarpPipeline.Input(referenceImage: referenceCG,
+            let input = WarpPipeline.Input(referenceImage: relitRef,
                                            parameters: .init(sourcePoints: sourcePoints,
                                                              destinationPoints: adjustedLiveLandmarks),
                                            outputSize: liveSize)
@@ -243,11 +266,27 @@ enum FaceWarpCompositor {
         guard let mouthLeft = lipsImg.min(by: { $0.x < $1.x }),
               let mouthRight = lipsImg.max(by: { $0.x < $1.x }) else { return nil }
 
+        // --- Temporal coherence: EMA-smooth the 5 anchor points across frames so
+        // the fitted pose (and thus the rendered mesh) tracks the head smoothly
+        // instead of jittering frame-to-frame. Reset when the frame size changes
+        // so anchors from a different resolution can't leak in. ---
+        let rawAnchors = [leftEye, rightEye, nose, mouthLeft, mouthRight]
+        let a: CGFloat = 0.4
+        if let prev = Self.smoothedAnchors, prev.count == rawAnchors.count,
+           Self.smoothedAnchorsSize == liveSize {
+            Self.smoothedAnchors = zip(prev, rawAnchors).map {
+                CGPoint(x: $0.x + a * ($1.x - $0.x), y: $0.y + a * ($1.y - $0.y))
+            }
+        } else {
+            Self.smoothedAnchors = rawAnchors
+            Self.smoothedAnchorsSize = liveSize
+        }
+        let observed = Self.smoothedAnchors!
+
         // --- Derive per-frame expression from live landmark ratios. ---
         let expr = expression(from: lm, b: b, w: w, h: h,
                               mouthLeft: mouthLeft, mouthRight: mouthRight)
 
-        let observed = [leftEye, rightEye, nose, mouthLeft, mouthRight]
         guard let pose = Face3DFitter.fit(observed: observed, size: liveSize) else { return nil }
 
         // Reference face rect: use the reference observation bbox if available,
@@ -285,6 +324,9 @@ enum FaceWarpCompositor {
             let ys = inner.map { $0.y }
             let span = (ys.max()! - ys.min()!) * b.height * h
             expr.mouthOpen = max(0, min(1, Float((span / max(1, faceH) - 0.04) / 0.10)))
+            // Jaw drop: the same inner-lip span also lowers the jaw — use a
+            // slightly different rest/scale so the two read as distinct motions.
+            expr.jawOpen = max(0, min(1, Float((span / max(1, faceH) - 0.05) / 0.14)))
         }
         // Eye close: eye vertical extent / face height (rest ~0.05, shut ~0.01).
         if let le = lm.leftEye?.normalizedPoints, !le.isEmpty,
@@ -294,6 +336,17 @@ enum FaceWarpCompositor {
             let eyeH = (leH + reH) * 0.5
             let rest: CGFloat = 0.05 * faceH
             expr.eyeClose = max(0, min(1, Float((rest - eyeH) / (rest + 1))))
+            // Brow raise: distance from brow landmarks to the eye midline.
+            // Vision exposes `faceContour`/`leftEyebrow`/`rightEyebrow`; when
+            // present we measure eyebrow-to-eye gap and compare to a rest span.
+            if let leb = lm.leftEyebrow?.normalizedPoints, !leb.isEmpty,
+               let reb = lm.rightEyebrow?.normalizedPoints, !reb.isEmpty {
+                let eyeMidY = (le.map { $0.y }.min()! + re.map { $0.y }.min()!) * 0.5 * b.height * h
+                let browY = ((leb.map { $0.y }.min()!) + (reb.map { $0.y }.min()!)) * 0.5 * b.height * h
+                let gap = (browY - eyeMidY)   // bottom-left origin: larger y = higher
+                let restGap: CGFloat = 0.10 * faceH
+                expr.browRaise = max(0, min(1, Float((gap - restGap) / (0.06 * faceH))))
+            }
         }
         // Smile: mouth-corner y above the lip-centroid y (top-left coords: smaller
         // y = higher). Positive corner lift => smile; dip => frown.
@@ -314,5 +367,16 @@ enum FaceWarpCompositor {
         let context = FaceBlendRenderer.sharedCIContext
         guard let cgImage = context.createCGImage(ciImage, from: ciImage.extent) else { return nil }
         return NSImage(cgImage: cgImage, size: ciImage.extent.size)
+    }
+
+    /// Applies a `FaceRelighting` transfer to a reference `CGImage` and returns
+    /// the relit `CGImage`. The transfer (per-channel affine) is a real SH-based
+    /// relight of the reference texture so it matches the live scene lighting.
+    private static func relightCGImage(_ cg: CGImage,
+                                      transfer: (bias: (r: CGFloat, g: CGFloat, b: CGFloat),
+                                                 gain: (r: CGFloat, g: CGFloat, b: CGFloat))) -> CGImage? {
+        let src = CIImage(cgImage: cg)
+        let relit = FaceRelighting.relight(source: src, transfer: transfer)
+        return FaceBlendRenderer.sharedCIContext.createCGImage(relit, from: src.extent)
     }
 }
