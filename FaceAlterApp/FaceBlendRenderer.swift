@@ -318,31 +318,31 @@ enum FaceBlendRenderer {
     }
 
     private static func applyBlend(base: CIImage, overlay: CIImage, mask: CIImage, mode: FaceBlendMode) -> CIImage {
-        let combined: CIImage
+        let foreground: CIImage
         switch mode {
         case .normal:
-            combined = overlay
+            foreground = overlay
         case .multiply:
-            combined = overlay.applyingFilter("CIMultiplyBlendMode",
-                                              parameters: [kCIInputBackgroundImageKey: base])
+            foreground = overlay.applyingFilter("CIMultiplyBlendMode",
+                                                parameters: [kCIInputBackgroundImageKey: base])
         case .screen:
-            combined = overlay.applyingFilter("CIScreenBlendMode",
-                                              parameters: [kCIInputBackgroundImageKey: base])
+            foreground = overlay.applyingFilter("CIScreenBlendMode",
+                                                parameters: [kCIInputBackgroundImageKey: base])
         case .softLight:
-            combined = overlay.applyingFilter("CISoftLightBlendMode",
-                                              parameters: [kCIInputBackgroundImageKey: base])
+            foreground = overlay.applyingFilter("CISoftLightBlendMode",
+                                                parameters: [kCIInputBackgroundImageKey: base])
         case .overlay:
-            combined = overlay.applyingFilter("CIOverlayBlendMode",
-                                              parameters: [kCIInputBackgroundImageKey: base])
+            foreground = overlay.applyingFilter("CIOverlayBlendMode",
+                                                parameters: [kCIInputBackgroundImageKey: base])
         case .isolateSubject, .blurBackground:
-            combined = base
+            foreground = base
         }
 
-        return combined.applyingFilter("CIBlendWithMask",
-                                       parameters: [
-                                        "inputBackgroundImage": base,
-                                        "inputMaskImage": mask
-                                       ])
+        return foreground.applyingFilter("CIBlendWithMask",
+                                         parameters: [
+                                            "inputBackgroundImage": base,
+                                            "inputMaskImage": mask
+                                         ])
     }
 
     private static func boxBlur(cgImage: CGImage, radius: Int) -> CGImage {
