@@ -33,6 +33,7 @@ enum FaceWarpCompositor {
 
         guard let referenceImage = referencePhotoStore.image,
               let referenceCG = referenceImage.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+            Self.blendLog.append("stage=1 refImage=nil")
             return nil
         }
 
@@ -40,6 +41,7 @@ enum FaceWarpCompositor {
         // nothing to warp onto, so surface the reference image unchanged.
         guard let liveImage = frameImage(from: landmarkDetector.lastSampleBuffer),
               let liveCG = liveImage.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+            Self.blendLog.append("stage=2 liveImage=nil")
             return referenceImage
         }
         let width = CGFloat(liveCG.width)
@@ -73,6 +75,7 @@ enum FaceWarpCompositor {
               refLandmarks.count == liveLandmarks.count,
               refLandmarks.count >= 3 else {
             // Not enough to warp — show the live frame unchanged.
+            Self.blendLog.append("stage=3 landmarks=no/\(refLandmarks?.count ?? -1)")
             return liveImage
         }
 
@@ -180,14 +183,18 @@ enum FaceWarpCompositor {
 
         if overlayImage == nil {
             // FALLBACK: warp reference -> live geometry at full live-frame resolution.
+            Self.blendLog.append("stage=7 fallback=2d-TPS")
             let input = WarpPipeline.Input(referenceImage: relitRef,
                                            parameters: .init(sourcePoints: sourcePoints,
                                                              destinationPoints: adjustedLiveLandmarks),
                                            outputSize: liveSize)
             guard let warped = await Task.detached(operation: { WarpPipeline.run(input) }).value else {
+                Self.blendLog.append("stage=7 fallback=nil")
                 return liveImage
             }
             overlayImage = NSImage(cgImage: warped.image, size: liveSize)
+        } else {
+            Self.blendLog.append("stage=7 overlay=3d-mesh")
         }
         guard let warpedImage = overlayImage else { return liveImage }
 
