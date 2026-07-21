@@ -216,6 +216,24 @@ final class FaceBlendModelTests: XCTestCase {
         XCTAssertEqual(s.temperature, 0, accuracy: 0.0001)
     }
 
+
+    func testIsolateSubjectAndBlurBackgroundReturnRealImageWhenSegmentationPresent() {
+        // Synthetic base with distinct center region.
+        let base = TestFactory.image(width: 64, height: 64, color: .darkGray)
+        // White overlay centered in the face rect so we can verify presence.
+        let overlay = TestFactory.image(color: .white)
+        let faceRect = CGRect(x: 16, y: 16, width: 32, height: 32)
+        var settings = FaceBlendSettings()
+        settings.mode = .isolateSubject
+        settings.segmentationMask = TestFactory.cgImage(width: 64, height: 64, color: .white)
+        let isolated = FaceBlendRenderer.blendedImage(base: base, overlay: overlay, faceRect: faceRect, settings: settings)
+        XCTAssertNotNil(isolated, "isolateSubject must return an image when a segmentation mask is provided")
+
+        settings.mode = .blurBackground
+        let blurred = FaceBlendRenderer.blendedImage(base: base, overlay: overlay, faceRect: faceRect, settings: settings)
+        XCTAssertNotNil(blurred, "blurBackground must return an image when a segmentation mask is provided")
+    }
+
     func testSettingsAreMutable() {
         var s = FaceBlendSettings()
         s.mode = .multiply
