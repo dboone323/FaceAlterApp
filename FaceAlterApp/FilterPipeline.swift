@@ -59,6 +59,9 @@ struct FilterPipeline {
             return image
         }
 
-        return NSImage(cgImage: outputCG, size: image.size)
+        let rep = NSBitmapImageRep(cgImage: outputCG)
+        let img = NSImage(size: image.size)
+        img.addRepresentation(rep)
+        return img
     }
 }
