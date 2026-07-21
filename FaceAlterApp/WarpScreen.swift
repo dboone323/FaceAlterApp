@@ -307,9 +307,7 @@ struct WarpScreen: View {
             if let img = image {
                 let rep = img.representations.first
                 let bpp = rep is NSBitmapImageRep ? (rep as! NSBitmapImageRep).bitsPerSample : 0
-                print("ui blendedImage=YES size=\(img.size) reps=\(img.representations.count) bpp=\(bpp) dt=\(String(format:"%.1f", dt*1000))ms")
             } else {
-                print("ui blendedImage=nil settings.mode=\(settings.mode) strength=\(settings.strength) filter=\(selectedFilter) dt=\(String(format:"%.1f", dt*1000))ms")
             }
             self.blendedImage = image
             if let image = image {
