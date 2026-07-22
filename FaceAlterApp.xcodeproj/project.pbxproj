@@ -456,12 +456,8 @@
 		"@executable_path/../Frameworks",
 		);
 		PRODUCT_NAME = "$(TARGET_NAME)";
-		PRODUCT_BUNDLE_IDENTIFIER = com.example.FaceAlterApp;
+		PRODUCT_BUNDLE_IDENTIFIER = com.danielstevens.FaceAlterApp;
 		SWIFT_VERSION = 6.0;
-		TARGETED_DEVICE_FAMILY = (
-		1,
-		2,
-		);
 		};
 		name = Debug;
 		};
@@ -483,12 +479,8 @@
 		"@executable_path/../Frameworks",
 		);
 		PRODUCT_NAME = "$(TARGET_NAME)";
-		PRODUCT_BUNDLE_IDENTIFIER = com.example.FaceAlterApp;
+		PRODUCT_BUNDLE_IDENTIFIER = com.danielstevens.FaceAlterApp;
 		SWIFT_VERSION = 6.0;
-		TARGETED_DEVICE_FAMILY = (
-		1,
-		2,
-		);
 		};
 		name = Release;
 		};
@@ -501,7 +493,7 @@
 		DEVELOPMENT_TEAM = "";
 		GENERATE_INFOPLIST_FILE = YES;
 		MACOSX_DEPLOYMENT_TARGET = 14.0;
-		PRODUCT_BUNDLE_IDENTIFIER = com.example.FaceAlterAppTests;
+		PRODUCT_BUNDLE_IDENTIFIER = com.danielstevens.FaceAlterAppTests;
 		PRODUCT_NAME = "$(TARGET_NAME)";
 		SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
 		SWIFT_OPTIMIZATION_LEVEL = "-Onone";
@@ -519,7 +511,7 @@
 		DEVELOPMENT_TEAM = "";
 		GENERATE_INFOPLIST_FILE = YES;
 		MACOSX_DEPLOYMENT_TARGET = 14.0;
-		PRODUCT_BUNDLE_IDENTIFIER = com.example.FaceAlterAppTests;
+		PRODUCT_BUNDLE_IDENTIFIER = com.danielstevens.FaceAlterAppTests;
 		PRODUCT_NAME = "$(TARGET_NAME)";
 		SWIFT_VERSION = 6.0;
 		TEST_HOST = "$(BUILT_PRODUCTS_DIR)/FaceAlterApp.app/Contents/MacOS/FaceAlterApp";
