@@ -20,6 +20,13 @@ public enum TPSWarpError: Error {
 }
 
 public struct TPSWarp {
+    public static func computeParameters(from sourcePoints: [CGPoint], to destinationPoints: [CGPoint]) throws -> TPSWarpParameters {
+        guard sourcePoints.count == destinationPoints.count, sourcePoints.count >= 3 else {
+            throw TPSWarpError.insufficientPoints
+        }
+        return TPSWarpParameters(sourcePoints: sourcePoints, destinationPoints: destinationPoints)
+    }
+
     public static func computeCoefficients(from sourcePoints: [CGPoint], to destinationPoints: [CGPoint]) throws -> TPSCoefficients {
         let n = sourcePoints.count
         guard n == destinationPoints.count, n >= 3 else {
@@ -79,6 +86,25 @@ public struct TPSWarp {
         return TPSCoefficients(wX: wX, aX: aX, wY: wY, aY: aY, controlPoints: destinationPoints)
     }
     
+    public static func evaluate(at targetPoint: CGPoint, coefficients: TPSCoefficients) -> CGPoint {
+        let n = coefficients.controlPoints.count
+        var sumX = coefficients.aX[0] + coefficients.aX[1] * Double(targetPoint.x) + coefficients.aX[2] * Double(targetPoint.y)
+        var sumY = coefficients.aY[0] + coefficients.aY[1] * Double(targetPoint.x) + coefficients.aY[2] * Double(targetPoint.y)
+        
+        for i in 0..<n {
+            let cp = coefficients.controlPoints[i]
+            let dx = Double(targetPoint.x - cp.x)
+            let dy = Double(targetPoint.y - cp.y)
+            let r2 = dx * dx + dy * dy
+            if r2 > 1e-9 {
+                let u = r2 * log(r2)
+                sumX += coefficients.wX[i] * u
+                sumY += coefficients.wY[i] * u
+            }
+        }
+        
+        return CGPoint(x: sumX, y: sumY)
+    }
     
     private static func solveLinearSystem(matrix: inout [[Double]], vector: inout [Double]) -> [Double]? {
         let n = vector.count
