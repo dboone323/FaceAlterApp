@@ -6,202 +6,82 @@ on:
   pull_request:
     branches: [ main, develop ]
 
+permissions:
+  contents: read
+
+concurrency:
+  group: build-test-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     name: Build macOS App
-    runs-on: macos-14
-    
+    runs-on: macos27
     steps:
     - name: Checkout code
       uses: actions/checkout@v4
-    
-    - name: Select Xcode version
-      run: sudo xcode-select --switch /Applications/Xcode_15.0.app/Contents/Developer || sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer
-    
+
+    - name: Select Xcode 27
+      run: sudo xcode-select -s /Applications/Xcode_27.app || true
+
     - name: Check Xcode version
       run: xcodebuild -version
-    
+
     - name: Build Debug Configuration
       run: |
         xcodebuild \
           -scheme FaceAlterApp \
           -configuration Debug \
-          -sdk macosx \
+          -destination 'platform=macOS' \
           -derivedDataPath build \
-          build 2>&1 | tee build.log
-    
-    - name: Check build status
-      if: ${{ failure() }}
-      run: |
-        echo "Build failed. Last 50 lines of build log:"
-        tail -50 build.log
-        exit 1
-    
-    - name: Upload build logs on failure
-      if: ${{ failure() }}
-      uses: actions/upload-artifact@v4
-      with:
-        name: build-logs
-        path: build.log
-        retention-days: 7
+          build
 
   lint:
     name: SwiftLint Code Quality
-    runs-on: macos-14
-    
+    runs-on: macos27
     steps:
     - name: Checkout code
       uses: actions/checkout@v4
-    
+
     - name: Install SwiftLint
-      run: |
-        brew install swiftlint || true
-    
-    - name: Run SwiftLint
-      run: |
-        swiftlint --strict 2>&1 | tee swiftlint.log || true
-        # Don't fail the workflow on lint issues for now (can enable later)
-    
-    - name: Upload lint report
-      if: always()
-      uses: actions/upload-artifact@v4
-      with:
-        name: swiftlint-report
-        path: swiftlint.log
-        retention-days: 7
+      run: brew install swiftlint || true
+
+    - name: Run SwiftLint (strict — fails on errors)
+      run: swiftlint --strict
 
   test:
     name: Run Tests
-    runs-on: macos-14
+    runs-on: macos27
     needs: build
-    
     steps:
     - name: Checkout code
       uses: actions/checkout@v4
-    
-    - name: Select Xcode version
-      run: sudo xcode-select --switch /Applications/Xcode_15.0.app/Contents/Developer || sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer
-    
+
+    - name: Select Xcode 27
+      run: sudo xcode-select -s /Applications/Xcode_27.app || true
+
     - name: Build for testing
       run: |
         xcodebuild \
           -scheme FaceAlterApp \
           -configuration Debug \
-          -sdk macosx \
+          -destination 'platform=macOS' \
           -derivedDataPath build \
-          build-for-testing 2>&1 | tee build-test.log
-    
+          build-for-testing
+
     - name: Run unit tests
       run: |
         xcodebuild \
           -scheme FaceAlterApp \
           -configuration Debug \
-          -sdk macosx \
+          -destination 'platform=macOS' \
           -derivedDataPath build \
-          test 2>&1 | tee test.log || true
-    
-    - name: Parse test results
-      if: always()
-      run: |
-        if grep -q "Test Suite .* passed" test.log; then
-          echo "✅ Tests passed"
-        else
-          echo "⚠️  Tests completed (may have skipped tests)"
-        fi
-        tail -20 test.log
-    
-    - name: Upload test logs
+          test
+
+    - name: Upload test logs on failure
       if: always()
       uses: actions/upload-artifact@v4
       with:
         name: test-logs
-        path: test.log
+        path: build/**/*.xcresult
         retention-days: 7
-
-  code-coverage:
-    name: Code Coverage
-    runs-on: macos-14
-    needs: build
-    
-    steps:
-    - name: Checkout code
-      uses: actions/checkout@v4
-    
-    - name: Select Xcode version
-      run: sudo xcode-select --switch /Applications/Xcode_15.0.app/Contents/Developer || sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer
-    
-    - name: Build for testing with coverage
-      run: |
-        xcodebuild \
-          -scheme FaceAlterApp \
-          -configuration Debug \
-          -sdk macosx \
-          -derivedDataPath build \
-          -enableCodeCoverage YES \
-          build-for-testing 2>&1 | tail -20
-    
-    - name: Run tests with coverage
-      run: |
-        xcodebuild \
-          -scheme FaceAlterApp \
-          -configuration Debug \
-          -sdk macosx \
-          -derivedDataPath build \
-          -enableCodeCoverage YES \
-          test 2>&1 | tail -20
-    
-    - name: Generate coverage report
-      run: |
-        # Find coverage data
-        COVERAGE_DIR=$(find build -name "*.profdata" -type f | head -1)
-        if [ -z "$COVERAGE_DIR" ]; then
-          echo "No coverage data found - tests may have been skipped"
-        else
-          echo "Coverage data found at: $COVERAGE_DIR"
-        fi
-
-  build-release:
-    name: Build Release Configuration
-    runs-on: macos-14
-    needs: [ build, test ]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    
-    steps:
-    - name: Checkout code
-      uses: actions/checkout@v4
-    
-    - name: Select Xcode version
-      run: sudo xcode-select --switch /Applications/Xcode_15.0.app/Contents/Developer || sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer
-    
-    - name: Build Release Configuration
-      run: |
-        xcodebuild \
-          -scheme FaceAlterApp \
-          -configuration Release \
-          -sdk macosx \
-          -derivedDataPath build \
-          build 2>&1 | tee release-build.log
-    
-    - name: Upload release build logs
-      if: always()
-      uses: actions/upload-artifact@v4
-      with:
-        name: release-build-logs
-        path: release-build.log
-        retention-days: 14
-
-  summary:
-    name: Workflow Summary
-    runs-on: ubuntu-latest
-    needs: [ build, lint, test, code-coverage ]
-    if: always()
-    
-    steps:
-    - name: Print workflow status
-      run: |
-        echo "Workflow Summary:"
-        echo "================="
-        echo "Build: ${{ needs.build.result }}"
-        echo "Lint: ${{ needs.lint.result }}"
-        echo "Test: ${{ needs.test.result }}"
-        echo "Coverage: ${{ needs.code-coverage.result }}"
