@@ -446,15 +446,6 @@ struct Face3DModel {
     }
 }
 
-// MARK: - glTF asset export (reuse rigged 3D face assets; §2 of the realism map)
-
-/// Exports the `Face3DModel` mesh (vertices, normals, UVs, triangle indices, and
-/// the reference texture) to the glTF 2.0 asset format so the rigged face can be
-/// reused in other pipelines (Blender, model-viewer, Reality Converter, etc.).
-/// Per `docs/3D_FACE_REALISM_MASTERY.md` §2, a glTF/USDZ asset pipeline lets us
-/// reuse rigged 3D face assets instead of re-deriving them per app.
-///
-/// Output: a `.gltf` (JSON) plus a sibling `.png` texture, written to a directory.
 enum FaceModelExporter {
 
     struct ExportResult {

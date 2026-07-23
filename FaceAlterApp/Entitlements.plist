@@ -6,16 +6,8 @@
 	<key>com.apple.security.device.camera</key>
 	<true/>
 	
-	<!-- Microphone access for future audio features -->
-	<key>com.apple.security.device.microphone</key>
-	<true/>
-	
 	<!-- File read access for loading photos -->
 	<key>com.apple.security.files.user-selected.read-write</key>
-	<true/>
-	
-	<!-- Network access for future cloud features -->
-	<key>com.apple.security.network.client</key>
 	<true/>
 	
 	<!-- Sandbox enabled -->
@@ -37,8 +29,5 @@
 	<!-- Privacy policies -->
 	<key>NSCameraUsageDescription</key>
 	<string>FaceAlterApp needs access to your camera to detect facial landmarks for real-time face warping.</string>
-	
-	<key>NSMicrophoneUsageDescription</key>
-	<string>FaceAlterApp requires microphone access for audio capture in future versions.</string>
 </dict>
 </plist>
