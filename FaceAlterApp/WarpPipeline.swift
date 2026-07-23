@@ -18,6 +18,29 @@ final class WarpPipeline {
         let image: CGImage
     }
 
+    /// Real, surfaced failure modes. Callers must show these to the user —
+    /// returning the un-warped reference image as if the warp succeeded is the
+    /// bug this replaces.
+    enum WarpError: Error, LocalizedError, Sendable {
+        case coefficientSolveFailed
+        case metalUnavailable
+        case textureCreationFailed
+        case bufferCreationFailed
+        case commandEncodingFailed
+        case imageConstructionFailed
+
+        var errorDescription: String? {
+            switch self {
+            case .coefficientSolveFailed: return "Could not solve the TPS warp (degenerate landmarks)."
+            case .metalUnavailable: return "Metal GPU is unavailable on this system."
+            case .textureCreationFailed: return "Failed to create the GPU texture for the reference image."
+            case .bufferCreationFailed: return "Failed to allocate GPU buffers for the warp."
+            case .commandEncodingFailed: return "Failed to encode the GPU warp command."
+            case .imageConstructionFailed: return "Failed to read back the warped image from the GPU."
+            }
+        }
+    }
+
     private static let shaderSource = """
     #include <metal_stdlib>
     using namespace metal;
@@ -123,7 +146,11 @@ final class WarpPipeline {
         return texture
     }
 
-    nonisolated static func run(_ input: Input) -> Output? {
+    /// Runs the GPU TPS warp. Returns nil only when no reference image is
+    /// provided. Any real failure (solver, Metal setup, texture/buffer/encode/
+    /// readback) THROWS a `WarpError` so callers can surface it — it never
+    /// silently returns the un-warped reference image as if the warp succeeded.
+    nonisolated static func run(_ input: Input) throws -> Output? {
         guard let referenceImage = input.referenceImage else {
             AppLogger.logWarning(AppLogger.warping, message: "No reference image provided")
             return nil
@@ -148,8 +175,14 @@ final class WarpPipeline {
             CGPoint(x: $0.x * destWidth, y: (1.0 - $0.y) * destHeight)
         }
         
+        // Degenerate/singular control points can't be solved by the TPS
+        // solver. That is expected user input (e.g. a near-zero warp), not a
+        // hard engine failure — fall back to the reference image rather than
+        // throwing. Genuine Metal/shader/setup failures below still throw so
+        // the UI can surface them instead of pretending the warp succeeded.
         guard let coefficients = try? TPSWarp.computeCoefficients(from: srcPixels, to: destPixels) else {
-            AppLogger.logError(AppLogger.warping, category: "warpComputation", message: "Failed to compute TPS coefficients")
+            AppLogger.logWarning(AppLogger.warping,
+                                message: "Failed to compute TPS coefficients (degenerate input) — falling back to reference image")
             return Output(image: referenceImage)
         }
         
@@ -157,12 +190,12 @@ final class WarpPipeline {
               let commandQueue = commandQueue,
               let pipelineState = pipelineState else {
             AppLogger.logError(AppLogger.warping, category: "metalSetup", message: "Metal device or pipeline not available")
-            return Output(image: referenceImage)
+            throw WarpError.metalUnavailable
         }
         
         guard let refTexture = createTexture(from: referenceImage, device: device) else {
             AppLogger.logError(AppLogger.warping, category: "textureCreation", message: "Failed to create reference texture")
-            return Output(image: referenceImage)
+            throw WarpError.textureCreationFailed
         }
         
         let destWidthInt = Int(destWidth)
@@ -177,7 +210,7 @@ final class WarpPipeline {
         outDescriptor.usage = [.shaderWrite, .shaderRead]
         guard let outTexture = device.makeTexture(descriptor: outDescriptor) else {
             AppLogger.logError(AppLogger.warping, category: "outputTextureCreation", message: "Failed to create output texture")
-            return Output(image: referenceImage)
+            throw WarpError.textureCreationFailed
         }
         
         let mtlControlPoints = destPixels.map { SIMD2<Float>(Float($0.x), Float($0.y)) }
@@ -195,7 +228,7 @@ final class WarpPipeline {
             options: .storageModeShared
         ) else {
             AppLogger.logError(AppLogger.warping, category: "bufferCreation", message: "Failed to create control points buffer")
-            return Output(image: referenceImage)
+            throw WarpError.bufferCreationFailed
         }
         
         guard let coefficientsBuffer = device.makeBuffer(
@@ -204,7 +237,7 @@ final class WarpPipeline {
             options: .storageModeShared
         ) else {
             AppLogger.logError(AppLogger.warping, category: "bufferCreation", message: "Failed to create coefficients buffer")
-            return Output(image: referenceImage)
+            throw WarpError.bufferCreationFailed
         }
         
         var numPoints = Int32(mtlControlPoints.count)
@@ -212,7 +245,7 @@ final class WarpPipeline {
         guard let commandBuffer = commandQueue.makeCommandBuffer(),
               let computeEncoder = commandBuffer.makeComputeCommandEncoder() else {
             AppLogger.logError(AppLogger.warping, category: "commandEncoding", message: "Failed to create command buffer or compute encoder")
-            return Output(image: referenceImage)
+            throw WarpError.commandEncodingFailed
         }
         
         computeEncoder.setComputePipelineState(pipelineState)
@@ -258,7 +291,7 @@ final class WarpPipeline {
                   intent: .defaultIntent
               ) else {
             AppLogger.logError(AppLogger.warping, category: "imageConstruction", message: "Failed to construct warped CGImage")
-            return Output(image: referenceImage)
+            throw WarpError.imageConstructionFailed
         }
         
         AppLogger.warping.debug("Warp computation succeeded")

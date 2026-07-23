@@ -16,10 +16,6 @@ enum FaceWarpCompositor {
     /// and tests call the path at multiple sizes).
     private static var smoothedAnchors: [CGPoint]?
     private static var smoothedAnchorsSize: CGSize?
-    /// Debug log of compositor pipeline stages. Cleared each call so the
-    /// consumer only sees the current frame's path. Marked nonisolated so it
-    /// can be written from the synchronous nonisolated static pipeline without
-    /// hopping into the @MainActor enum context.
     /// Full-frame face swap. The reference face is warped (TPS, reference
     /// landmarks -> live landmarks) at the LIVE frame resolution, then blended
     /// over the live frame through a feathered mask around the live face. Working
@@ -177,7 +173,10 @@ enum FaceWarpCompositor {
         // whenever the 3D fit can't be formed (missing anchors, non-convergence).
         var overlayImage: NSImage? = perspectiveOverlay(referenceCG: relitRef,
                                                         observation: landmarkDetector.currentObservation,
-                                                        liveSize: liveSize)
+                                                        liveSize: liveSize,
+                                                        referenceFaceRect: normalizedReferenceFaceRect(
+                                                            store: referencePhotoStore,
+                                                            referenceCG: referenceCG))
 
         if overlayImage == nil {
             // FALLBACK: warp reference -> live geometry at full live-frame resolution.
@@ -185,16 +184,30 @@ enum FaceWarpCompositor {
                                            parameters: .init(sourcePoints: sourcePoints,
                                                              destinationPoints: adjustedLiveLandmarks),
                                            outputSize: liveSize)
-            guard let warped = await Task.detached(operation: { WarpPipeline.run(input) }).value else {
+            let result = await Task.detached(operation: { () -> Result<WarpPipeline.Output?, Error> in
+                do { return .success(try WarpPipeline.run(input)) }
+                catch { return .failure(error) }
+            }).value
+            switch result {
+            case .success(let warped):
+                guard let warped else { return liveImage }
+                // Wrap in an NSBitmapImageRep-backed NSImage (see note below).
+                let rep = NSBitmapImageRep(cgImage: warped.image)
+                let img = NSImage(size: liveSize)
+                img.addRepresentation(rep)
+                overlayImage = img
+            case .failure(let error):
+                // REAL error surface: publish to the UI instead of pretending the
+                // un-warped reference is a successful warp. Show the live frame
+                // unmodified underneath the error banner.
+                landmarkDetector.warpError = (error as? LocalizedError)?.errorDescription
+                    ?? error.localizedDescription
                 return liveImage
             }
-            overlayImage = NSImage(cgImage: warped.image, size: liveSize)
-            let rep = NSBitmapImageRep(cgImage: warped.image)
-            overlayImage = NSImage(size: liveSize)
-            overlayImage?.addRepresentation(rep)
-        } else {
         }
         guard let warpedImage = overlayImage else { return liveImage }
+        // A frame composed successfully — clear any stale warp error.
+        if landmarkDetector.warpError != nil { landmarkDetector.warpError = nil }
 
         // 8. Mouth-open cavity: cut the inner-lip polygon out of the mask so the
         // live mouth (with teeth) shows through. Points in pixels, bottom-left.
@@ -239,7 +252,8 @@ enum FaceWarpCompositor {
     /// is upright and aligned with the live frame.
     static func perspectiveOverlay(referenceCG: CGImage,
                                    observation: VNFaceObservation?,
-                                   liveSize: CGSize) -> NSImage? {
+                                   liveSize: CGSize,
+                                   referenceFaceRect: CGRect? = nil) -> NSImage? {
         guard let obs = observation, let lm = obs.landmarks else { return nil }
         let b = obs.boundingBox
         let w = liveSize.width
@@ -294,9 +308,10 @@ enum FaceWarpCompositor {
 
         guard let pose = Face3DFitter.fit(observed: observed, size: liveSize) else { return nil }
 
-        // Reference face rect: use the reference observation bbox if available,
-        // else a centered default covering the middle of the reference image.
-        let refRect = CGRect(x: 0.15, y: 0.15, width: 0.7, height: 0.7)
+        // Reference face rect: use the DETECTED reference face rect (from the
+        // store) when supplied so the mesh UVs sample the actual face pixels;
+        // fall back to a centered default only when no detection exists.
+        let refRect = referenceFaceRect ?? CGRect(x: 0.15, y: 0.15, width: 0.7, height: 0.7)
         let model = Face3DModel.make(faceRect: refRect)
         guard let rendered = PerspectiveMeshRenderer.render(model: model,
                                                             reference: referenceCG,
@@ -353,16 +368,34 @@ enum FaceWarpCompositor {
                 expr.browRaise = max(0, min(1, Float((gap - restGap) / (0.06 * faceH))))
             }
         }
-        // Smile: mouth-corner y above the lip-centroid y (top-left coords: smaller
-        // y = higher). Positive corner lift => smile; dip => frown.
+        // Smile: mouth-corner lift above the outer-lip centroid. BOTH terms are
+        // computed in TOP-LEFT pixel space (smaller y = higher) so the sign of
+        // the lift is independent of where the face sits in the frame:
+        // `mouthLeft/mouthRight` were already flipped to top-left above, so the
+        // centroid must be flipped the same way before differencing.
         let cornersY = (mouthLeft.y + mouthRight.y) * 0.5
         if let outer = lm.outerLips?.normalizedPoints, !outer.isEmpty {
             let cys = outer.map { $0.y }
-            let centroidY = (b.minY + (cys.reduce(0, +) / CGFloat(cys.count)) * b.height) * h
-            let lift = (centroidY - cornersY) / max(1, faceH)   // +up
+            let centroidYBottomLeft = (b.minY + (cys.reduce(0, +) / CGFloat(cys.count)) * b.height) * h
+            let centroidY = h - centroidYBottomLeft   // -> top-left, same as corners
+            let lift = (centroidY - cornersY) / max(1, faceH)   // + when corners above centroid
             expr.smile = max(-1, min(1, Float(lift / 0.12)))
         }
         return expr
+    }
+
+    /// Normalizes the store's detected reference face rect (pixels, bottom-left —
+    /// ReferencePhotoStore.faceRect) into the [0,1] bottom-left space that
+    /// `Face3DModel.make(faceRect:)` expects for UV layout. Returns nil when the
+    /// store has no detected rect, letting the caller fall back to the default.
+    private static func normalizedReferenceFaceRect(store: ReferencePhotoStore,
+                                                    referenceCG: CGImage) -> CGRect? {
+        guard let rect = store.faceRect else { return nil }
+        let w = CGFloat(referenceCG.width)
+        let h = CGFloat(referenceCG.height)
+        guard w > 0, h > 0, rect.width > 0, rect.height > 0 else { return nil }
+        return CGRect(x: rect.minX / w, y: rect.minY / h,
+                      width: rect.width / w, height: rect.height / h)
     }
 
     private static func frameImage(from sampleBuffer: CMSampleBuffer?) -> NSImage? {

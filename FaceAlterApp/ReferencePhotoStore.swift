@@ -101,6 +101,11 @@ final class ReferencePhotoStore: ObservableObject {
         self.currentReferenceObservation = observation
     }
 
+    /// Test-support fallback: seeds a reference with a synthetic 5-point
+    /// landmark set when no real detection is available. NEVER called from app
+    /// code (app paths always go through `update(from:observation:)` with a real
+    /// Vision observation); compiled only into DEBUG builds so it cannot ship.
+    #if DEBUG
     func updateFallback(from cgImage: CGImage) {
         let width = CGFloat(cgImage.width)
         let height = CGFloat(cgImage.height)
@@ -127,4 +132,5 @@ final class ReferencePhotoStore: ObservableObject {
         self.faceRect = rect
         self.landmarks = fallbackPoints
     }
+    #endif
 }

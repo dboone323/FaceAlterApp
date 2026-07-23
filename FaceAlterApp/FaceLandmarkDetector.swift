@@ -1,6 +1,7 @@
 import AppKit
 import AVFoundation
 import CoreImage
+import QuartzCore
 import Vision
 
 @MainActor
@@ -17,6 +18,16 @@ final class FaceLandmarkDetector: ObservableObject {
     @Published var isRecordingVideo = false
     @Published var savedVideoURL: URL?
     @Published var desiredStyle: FilterType = .none
+    /// Most recent warp-pipeline failure, surfaced to the UI (WarpScreen shows a
+    /// banner). Cleared when a frame composes successfully.
+    @Published var warpError: String?
+
+    /// Which screen owns the current recording. `.camera` records raw (styled)
+    /// camera frames straight from the capture delegate; `.warp` records the
+    /// blended frames produced by WarpScreen's compose loop. Gating on this
+    /// prevents both paths appending into the same movie at once.
+    enum RecordingSource: Sendable { case camera, warp }
+    private(set) var recordingSource: RecordingSource = .camera
 
     weak var cameraModel: CameraModel?
     weak var referencePhotoStore: ReferencePhotoStore?
@@ -77,6 +88,7 @@ final class FaceLandmarkDetector: ObservableObject {
                 self.smoothedLandmarks = self.smooth(points: points.isEmpty ? nil : points)
                 self.lastSampleBuffer = sendableSampleBuffer.buffer
                 self.currentYaw = yaw
+                self.processCameraFrame()
             }
         }
     }
@@ -156,21 +168,38 @@ final class FaceLandmarkDetector: ObservableObject {
 
     private var videoRecorder: VideoRecorder?
     private var recordStartTime: CMTime?
+    /// Output URL of the in-flight recording; published into `savedVideoURL`
+    /// once `stopVideoRecording()` finalizes the file.
+    private var pendingVideoURL: URL?
 
-    func startVideoRecording() {
+    /// Pixel size of the most recent camera frame, used to size the recording
+    /// so the AVAssetWriter adaptor matches the frames it is fed.
+    private func currentFrameSize() -> CGSize? {
+        guard let sb = lastSampleBuffer,
+              let pb = CMSampleBufferGetImageBuffer(sb) else { return nil }
+        return CGSize(width: CVPixelBufferGetWidth(pb), height: CVPixelBufferGetHeight(pb))
+    }
+
+    /// Starts recording. `source` declares which screen feeds frames:
+    /// `.camera` — the main screen; frames are appended from the live camera
+    /// path (see `processCameraFrameForPreviewAndRecording`). `.warp` — the
+    /// warp screen's blend loop appends its composed frames via `recordFrame`.
+    func startVideoRecording(source: RecordingSource = .camera) {
         guard videoRecorder == nil else { return }
         let recorder = VideoRecorder()
+        let outputURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("FaceWarp_\(UUID().uuidString).mp4")
+        self.pendingVideoURL = outputURL
+        self.recordingSource = source
         self.recordStartTime = CMTime(
             value: CMTimeValue(Date().timeIntervalSince1970 * 1_000_000_000),
             timescale: 1_000_000_000
         )
         self.videoRecorder = recorder
         self.isRecordingVideo = true
+        let size = currentFrameSize() ?? CGSize(width: 640, height: 480)
         Task {
-            await recorder.start(
-                outputURL: FileManager.default.temporaryDirectory.appendingPathComponent("FaceWarp_\(UUID().uuidString).mp4"),
-                size: CGSize(width: 640, height: 480)
-            )
+            await recorder.start(outputURL: outputURL, size: size)
         }
     }
 
@@ -198,5 +227,66 @@ final class FaceLandmarkDetector: ObservableObject {
         self.videoRecorder = nil
         self.isRecordingVideo = false
         await recorder.stop()
+        // Publish the finished movie so "save panel" / "Open Last Recording"
+        // have a real file to point at. Only publish when the writer actually
+        // produced a non-empty file.
+        if let url = pendingVideoURL,
+           FileManager.default.fileExists(atPath: url.path) {
+            self.savedVideoURL = url
+        }
+        self.pendingVideoURL = nil
+        self.recordStartTime = nil
+    }
+
+    // MARK: - Live styled preview + main-screen recording
+
+    /// Full-color styled version of the latest camera frame, shown OVER the raw
+    /// `AVCaptureVideoPreviewLayer` (which cannot itself be filtered) whenever a
+    /// style is active. This is what makes "Apply Style" a real, visible effect.
+    @Published var styledPreviewImage: NSImage?
+
+    /// Throttle for the styled preview (CIFilter per frame is unnecessary at
+    /// full camera rate; ~20fps reads smooth).
+    private var lastStyledPreviewTime: CFTimeInterval = 0
+
+    /// Called on the main actor for every camera frame (from `detect`'s bridge).
+    /// Applies the selected style to the frame for the live preview and, when
+    /// the MAIN screen owns the recording, appends the (styled) frame to the
+    /// movie — this is what makes main-screen recordings contain real frames.
+    private func processCameraFrame() {
+        let wantsStyle = desiredStyle != .none
+        let recordingFromCamera = isRecordingVideo && recordingSource == .camera && videoRecorder != nil
+
+        guard wantsStyle || recordingFromCamera else {
+            if styledPreviewImage != nil { styledPreviewImage = nil }
+            return
+        }
+        guard let frame = Self.frameImage(from: lastSampleBuffer) else { return }
+
+        var outFrame = frame
+        if wantsStyle {
+            outFrame = FilterPipeline.apply(filter: desiredStyle, to: frame) ?? frame
+            let now = CACurrentMediaTime()
+            if now - lastStyledPreviewTime >= 1.0 / 20.0 {
+                lastStyledPreviewTime = now
+                styledPreviewImage = outFrame
+            }
+        } else if styledPreviewImage != nil {
+            styledPreviewImage = nil
+        }
+
+        if recordingFromCamera {
+            let img = outFrame
+            Task { await self.recordFrame(img) }
+        }
+    }
+
+    /// CMSampleBuffer -> NSImage (full frame) for preview styling / recording.
+    private static func frameImage(from sampleBuffer: CMSampleBuffer?) -> NSImage? {
+        guard let sampleBuffer,
+              let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return nil }
+        let ciImage = CIImage(cvPixelBuffer: pixelBuffer)
+        guard let cgImage = FaceBlendRenderer.sharedCIContext.createCGImage(ciImage, from: ciImage.extent) else { return nil }
+        return NSImage(cgImage: cgImage, size: ciImage.extent.size)
     }
 }

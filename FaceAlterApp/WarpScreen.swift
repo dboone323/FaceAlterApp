@@ -56,9 +56,29 @@ struct WarpScreen: View {
             }
 
             if let points = landmarkDetector.landmarkPoints {
-                LandmarkOverlay(points: points)
+                LandmarkOverlay(points: points,
+                                observation: landmarkDetector.currentObservation)
                     .edgesIgnoringSafeArea(.all)
                     .allowsHitTesting(false)
+            }
+
+            // Real error surface: when the Metal warp pipeline fails, show the
+            // failure instead of silently pretending the un-warped reference is
+            // a successful warp (WarpPipeline now throws; the compositor
+            // publishes the message here).
+            if let warpError = landmarkDetector.warpError {
+                VStack {
+                    Label(warpError, systemImage: "exclamationmark.triangle.fill")
+                        .padding(10)
+                        .background(Color.red.opacity(0.85))
+                        .foregroundColor(.white)
+                        .cornerRadius(8)
+                        .padding(.top, 48)
+                        .accessibilityLabel("Warp Error")
+                        .accessibilityHint("The face warp failed; the live camera frame is shown unmodified")
+                    Spacer()
+                }
+                .allowsHitTesting(false)
             }
 
             VStack(spacing: 12) {
@@ -213,7 +233,9 @@ struct WarpScreen: View {
                         if landmarkDetector.isRecordingVideo {
                             Task { await landmarkDetector.stopVideoRecording() }
                         } else {
-                            landmarkDetector.startVideoRecording()
+                            // Warp-screen recording: the blend loop below feeds
+                            // composed frames via recordFrame.
+                            landmarkDetector.startVideoRecording(source: .warp)
                         }
                     } label: {
                         if landmarkDetector.isRecordingVideo {
@@ -311,7 +333,9 @@ struct WarpScreen: View {
     }
 
     private func processNewFrame(_ image: NSImage) async {
-        if landmarkDetector.isRecordingVideo {
+        // Only append when THIS screen owns the recording; the main screen's
+        // camera path appends its own frames when it started the recording.
+        if landmarkDetector.isRecordingVideo && landmarkDetector.recordingSource == .warp {
             await landmarkDetector.recordFrame(image)
         }
     }
@@ -326,11 +350,31 @@ struct WarpScreen: View {
         savePanel.begin { response in
             if response == .OK, let url = savePanel.url {
                 guard let tiffData = blendedImage.tiffRepresentation,
-                      let bitmapRep = NSBitmapImageRep(data: tiffData),
-                      let pngData = bitmapRep.representation(using: .png, properties: [:]) else {
+                      let bitmapRep = NSBitmapImageRep(data: tiffData) else {
+                    uploadError = (title: "Save Failed",
+                                   message: "Could not encode the current image for saving.")
+                    showUploadError = true
                     return
                 }
-                try? pngData.write(to: url)
+                // Honor the format the user picked in the panel: write JPEG
+                // when the chosen name/type is .jpg/.jpeg, PNG otherwise.
+                let ext = url.pathExtension.lowercased()
+                let isJPEG = ext == "jpg" || ext == "jpeg"
+                let fileType: NSBitmapImageRep.FileType = isJPEG ? .jpeg : .png
+                let props: [NSBitmapImageRep.PropertyKey: Any] = isJPEG ? [.compressionFactor: 0.92] : [:]
+                guard let data = bitmapRep.representation(using: fileType, properties: props) else {
+                    uploadError = (title: "Save Failed",
+                                   message: "Could not encode the image as \(isJPEG ? "JPEG" : "PNG").")
+                    showUploadError = true
+                    return
+                }
+                do {
+                    try data.write(to: url)
+                } catch {
+                    uploadError = (title: "Save Failed",
+                                   message: "Could not write the image to \(url.path): \(error.localizedDescription)")
+                    showUploadError = true
+                }
             }
         }
     }

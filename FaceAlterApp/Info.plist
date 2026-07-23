@@ -14,5 +14,9 @@
     <string>14.0</string>
     <key>NSCameraUsageDescription</key>
     <string>FaceAlterApp needs camera access to detect facial landmarks.</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>FaceAlterApp needs microphone access to record audio with video.</string>
+    <key>NSPhotoLibraryUsageDescription</key>
+    <string>FaceAlterApp needs photo library access to load and save face photos.</string>
 </dict>
 </plist>

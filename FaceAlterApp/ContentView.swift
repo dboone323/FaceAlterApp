@@ -10,6 +10,7 @@ struct ContentView: View {
     @StateObject private var referencePhotoStore = ReferencePhotoStore()
     @StateObject private var landmarkDetector = FaceLandmarkDetector()
     @State private var showWarpScreen = false
+    @State private var show3DViewer = false
     @State private var selectedStyle: FilterType = .none
     @State private var errorAlert: (title: String, message: String)? = nil
     @State private var showErrorAlert = false
@@ -19,13 +20,31 @@ struct ContentView: View {
             CameraView(session: cameraModel.session)
                 .edgesIgnoringSafeArea(.all)
 
-            if let points = landmarkDetector.landmarkPoints {
-                LandmarkOverlay(points: points)
+            // Live styled preview: AVCaptureVideoPreviewLayer cannot be
+            // filtered, so when a style is active the detector publishes a
+            // CIFilter-styled copy of each camera frame which we draw OVER the
+            // raw preview. This is what makes "Apply Style" a visible effect.
+            if let styled = landmarkDetector.styledPreviewImage {
+                Image(nsImage: styled)
+                    .resizable()
+                    .scaledToFill()
                     .edgesIgnoringSafeArea(.all)
                     .allowsHitTesting(false)
             }
 
-            if showWarpScreen {
+            if let points = landmarkDetector.landmarkPoints {
+                LandmarkOverlay(points: points,
+                                observation: landmarkDetector.currentObservation)
+                    .edgesIgnoringSafeArea(.all)
+                    .allowsHitTesting(false)
+            }
+
+            if show3DViewer {
+                Face3DViewerScreen(referencePhotoStore: referencePhotoStore,
+                                   isPresented: $show3DViewer)
+                    .background(Color(NSColor.windowBackgroundColor))
+                    .transition(.opacity)
+            } else if showWarpScreen {
                 WarpScreen(
                     referencePhotoStore: referencePhotoStore,
                     landmarkDetector: landmarkDetector,
@@ -105,6 +124,16 @@ struct ContentView: View {
                             .disabled(referencePhotoStore.references.isEmpty)
                             .accessibilityLabel("Start Warp")
                             .accessibilityHint("Apply face warping transformation to the camera feed")
+
+                            Button {
+                                show3DViewer = true
+                            } label: {
+                                Label("3D Model", systemImage: "cube.transparent")
+                            }
+                            .buttonStyle(.bordered)
+                            .disabled(referencePhotoStore.references.isEmpty)
+                            .accessibilityLabel("View 3D Face Model")
+                            .accessibilityHint("Shows the fitted face mesh in a rotatable, zoomable 3D viewer with glTF export")
                         }
 
                         Button {
@@ -129,7 +158,7 @@ struct ContentView: View {
                         .buttonStyle(.borderedProminent)
                         .disabled(selectedStyle == .none)
                         .accessibilityLabel("Apply Style Filter")
-                        .accessibilityHint("Applies the currently selected filter style to the camera preview")
+                        .accessibilityHint("Applies the currently selected filter style as a live effect over the camera preview")
                     }
                     .padding()
                 }
@@ -150,6 +179,11 @@ struct ContentView: View {
             cameraModel.start()
             landmarkDetector.cameraModel = cameraModel
             landmarkDetector.referencePhotoStore = referencePhotoStore
+            #if DEBUG
+            // Test-only scaffolding (DEBUG builds only, never shipped):
+            // ScreenRenderTests seeds UserDefaults "testPhoto"/"autoWarp" to
+            // drive the photo-processing and warp-screen branches without a
+            // camera or human interaction.
             if let testPath = UserDefaults.standard.string(forKey: "testPhoto") {
                 let fileURL = URL(fileURLWithPath: testPath)
                 if FileManager.default.fileExists(atPath: fileURL.path) {
@@ -159,6 +193,7 @@ struct ContentView: View {
                     }
                 }
             }
+            #endif
         }
     }
 
@@ -250,7 +285,10 @@ struct ContentView: View {
                 }
             }
         } else {
-            landmarkDetector.startVideoRecording()
+            // Main-screen recording: frames are appended from the live camera
+            // path (FaceLandmarkDetector.processCameraFrame) so the movie
+            // contains real (optionally styled) frames.
+            landmarkDetector.startVideoRecording(source: .camera)
         }
     }
 
@@ -258,18 +296,40 @@ struct ContentView: View {
         let savePanel = NSSavePanel()
         savePanel.allowedContentTypes = [.mpeg4Movie]
         savePanel.nameFieldStringValue = "FaceWarp_\(Int(Date().timeIntervalSince1970)).mp4"
-        
+
         savePanel.begin { response in
             if response == .OK, let destinationURL = savePanel.url {
-                try? FileManager.default.moveItem(at: tempURL, to: destinationURL)
+                do {
+                    if FileManager.default.fileExists(atPath: destinationURL.path) {
+                        try FileManager.default.removeItem(at: destinationURL)
+                    }
+                    try FileManager.default.moveItem(at: tempURL, to: destinationURL)
+                    landmarkDetector.savedVideoURL = destinationURL
+                } catch {
+                    errorAlert = (title: "Save Failed",
+                                  message: "Could not save the recording to \(destinationURL.path): \(error.localizedDescription)")
+                    showErrorAlert = true
+                }
             } else {
-                try? FileManager.default.removeItem(at: tempURL)
+                do {
+                    try FileManager.default.removeItem(at: tempURL)
+                    landmarkDetector.savedVideoURL = nil
+                } catch {
+                    // Deleting a temp file failing is non-fatal, but don't hide it.
+                    errorAlert = (title: "Cleanup Failed",
+                                  message: "Could not remove the temporary recording at \(tempURL.path): \(error.localizedDescription)")
+                    showErrorAlert = true
+                }
             }
         }
     }
 
     private func applyCurrentStyle() {
         guard selectedStyle != .none else { return }
+        // The detector consumes `desiredStyle` per camera frame: it CIFilters
+        // the frame and publishes `styledPreviewImage`, drawn over the raw
+        // preview layer (which cannot be filtered directly). See
+        // FaceLandmarkDetector.processCameraFrame().
         landmarkDetector.desiredStyle = selectedStyle
     }
 }

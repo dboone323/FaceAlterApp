@@ -10,6 +10,13 @@ public actor VideoRecorder {
     private var pixelBufferAdaptor: AVAssetWriterInputPixelBufferAdaptor?
     private var isRecording = false
     private var startTime: CMTime?
+    /// Even-aligned output dimensions fixed at `start(...)`. Every appended
+    /// frame is rendered INTO a buffer of exactly this size so the pixel
+    /// buffers always match the adaptor's `sourcePixelBufferAttributes`
+    /// (feeding e.g. non-640x480 frames to a 640x480 adaptor corrupts/drops
+    /// frames silently).
+    private var outputWidth = 0
+    private var outputHeight = 0
 
     public init() {}
 
@@ -69,6 +76,8 @@ public actor VideoRecorder {
         self.pixelBufferAdaptor = adaptor
         self.isRecording = true
         self.startTime = nil
+        self.outputWidth = width
+        self.outputHeight = height
         AppLogger.recording.debug("Video recording started")
     }
 
@@ -106,8 +115,11 @@ public actor VideoRecorder {
     }
 
     private func createPixelBuffer(from image: CGImage) -> CVPixelBuffer? {
-        let width = image.width
-        let height = image.height
+        // Always allocate at the FIXED output size set in start(...), then draw
+        // the incoming frame (any resolution) scaled to fill it. This guarantees
+        // every appended buffer matches the adaptor's sourcePixelBufferAttributes.
+        let width = outputWidth > 0 ? outputWidth : image.width
+        let height = outputHeight > 0 ? outputHeight : image.height
         var pixelBuffer: CVPixelBuffer?
         let status = CVPixelBufferCreate(kCFAllocatorDefault, width, height, kCVPixelFormatType_32BGRA, nil, &pixelBuffer)
         guard status == kCVReturnSuccess, let buffer = pixelBuffer else {
@@ -131,8 +143,16 @@ public actor VideoRecorder {
             AppLogger.logWarning(AppLogger.recording, message: "Failed to create CGContext for pixel buffer")
             return nil
         }
-        
-        context?.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+
+        // Clear then draw the frame scaled to fill the output rectangle so there
+        // is never a stale/garbage border and the aspect is preserved.
+        context?.clear(CGRect(x: 0, y: 0, width: width, height: height))
+        let srcW = CGFloat(image.width), srcH = CGFloat(image.height)
+        let dstW = CGFloat(width), dstH = CGFloat(height)
+        let scale = min(dstW / srcW, dstH / srcH)
+        let dw = srcW * scale, dh = srcH * scale
+        let drawRect = CGRect(x: (dstW - dw) / 2, y: (dstH - dh) / 2, width: dw, height: dh)
+        context?.draw(image, in: drawRect)
         CVPixelBufferUnlockBaseAddress(buffer, CVPixelBufferLockFlags(rawValue: 0))
 
         return buffer

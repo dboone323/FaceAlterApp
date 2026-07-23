@@ -25,7 +25,7 @@ final class WarpPipelineTests: XCTestCase {
 
     func testRunReturnsImageOfRequestedSize() throws {
         let input = makeInput(size: 64)
-        guard let output = WarpPipeline.run(input) else {
+        guard let output = try? WarpPipeline.run(input) else {
             return XCTFail("run() returned nil for valid input")
         }
         if MTLCreateSystemDefaultDevice() != nil {
@@ -44,7 +44,7 @@ final class WarpPipelineTests: XCTestCase {
             parameters: TPSWarpParameters(sourcePoints: [], destinationPoints: []),
             outputSize: CGSize(width: 32, height: 32)
         )
-        XCTAssertNil(WarpPipeline.run(input))
+        XCTAssertNil(try? WarpPipeline.run(input))
     }
 
     func testRunWithSingularPointsFallsBackToReference() {
@@ -58,7 +58,7 @@ final class WarpPipelineTests: XCTestCase {
             parameters: TPSWarpParameters(sourcePoints: src, destinationPoints: dst),
             outputSize: CGSize(width: 40, height: 40)
         )
-        guard let out = WarpPipeline.run(input) else {
+        guard let out = try? WarpPipeline.run(input) else {
             return XCTFail("expected fallback image, got nil")
         }
         XCTAssertEqual(out.image.width, 40)
@@ -66,7 +66,7 @@ final class WarpPipelineTests: XCTestCase {
     }
 
     func testRunProducesFiniteRenderableOutput() throws {
-        let output = WarpPipeline.run(makeInput(size: 48))
+        let output = try? WarpPipeline.run(makeInput(size: 48))
         XCTAssertNotNil(output)
         // The returned CGImage must be renderable (non-zero dimensions).
         XCTAssertGreaterThan(output!.image.width, 0)

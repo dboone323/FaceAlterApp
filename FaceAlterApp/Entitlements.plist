@@ -2,32 +2,11 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- Camera access for real-time face capture -->
-	<key>com.apple.security.device.camera</key>
-	<true/>
-	
-	<!-- File read access for loading photos -->
-	<key>com.apple.security.files.user-selected.read-write</key>
-	<true/>
-	
-	<!-- Sandbox enabled -->
-	<key>com.apple.security.app-sandbox</key>
-	<true/>
-	
-	<!-- Metal GPU access for warp computation -->
-	<key>com.apple.security.device.gpu</key>
-	<true/>
-	
-	<!-- Temporary file access for video recording -->
-	<key>com.apple.security.files.all</key>
-	<true/>
-	
-	<!-- Allow camera in security-sensitive contexts -->
-	<key>com.apple.security.privacy.camera</key>
-	<string>Access camera for real-time facial landmark detection</string>
-	
-	<!-- Privacy policies -->
-	<key>NSCameraUsageDescription</key>
-	<string>FaceAlterApp needs access to your camera to detect facial landmarks for real-time face warping.</string>
+	<!-- FaceAlterApp builds and runs as an UNSIGNED developer build (no paid
+	     Apple Developer account). It runs unsandboxed, so the App Sandbox and
+	     its entitlement keys are intentionally NOT enabled here. Privacy usage
+	     strings (camera/microphone/photos) live in Info.plist, not entitlements.
+	     When you later sign with a Developer ID / distribute, add the sandbox
+	     and relevant entitlements here. -->
 </dict>
 </plist>

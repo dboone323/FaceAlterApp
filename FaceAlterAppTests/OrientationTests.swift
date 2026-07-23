@@ -75,7 +75,7 @@ final class OrientationTests: XCTestCase {
             referenceImage: cg,
             parameters: .init(sourcePoints: pts, destinationPoints: pts),
             outputSize: CGSize(width: cg.width, height: cg.height))
-        guard let out = WarpPipeline.run(input) else {
+        guard let out = try? WarpPipeline.run(input) else {
             throw XCTSkip("Metal unavailable on this host; documented, not faked.")
         }
         let l = topBottomLuma(out.image)

@@ -19,6 +19,7 @@
 		000000000000000150000009 /* FaceWarpCompositor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000040 /* FaceWarpCompositor.swift */; };
 		000000000000000150000010 /* CameraView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000051 /* CameraView.swift */; };
 		000000000000000150000011 /* LandmarkOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000052 /* LandmarkOverlay.swift */; };
+		000000000000000150000020 /* Face3DViewerScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000076 /* Face3DViewerScreen.swift */; };
 		000000000000000150000013 /* FaceBlendRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000041 /* FaceBlendRenderer.swift */; };
 		000000000000000150000014 /* VideoRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000042 /* VideoRecorder.swift */; };
 		000000000000000150000015 /* SendableFaceObservation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000043 /* SendableFaceObservation.swift */; };
@@ -74,6 +75,7 @@
 		00000000000000000000004A /* FaceRelighting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceRelighting.swift; sourceTree = "<group>"; };
 		000000000000000000000051 /* CameraView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraView.swift; sourceTree = "<group>"; };
 		000000000000000000000052 /* LandmarkOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LandmarkOverlay.swift; sourceTree = "<group>"; };
+		000000000000000000000076 /* Face3DViewerScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Face3DViewerScreen.swift; sourceTree = "<group>"; };
 		000000000000000000000120 /* FaceAlterApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FaceAlterApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		000000000000000000000060 /* AppLoggerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLoggerTests.swift; sourceTree = "<group>"; };
 		000000000000000000000061 /* CameraModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraModelTests.swift; sourceTree = "<group>"; };
@@ -194,6 +196,7 @@
 		children = (
 		000000000000000000000051 /* CameraView.swift */,
 		000000000000000000000052 /* LandmarkOverlay.swift */,
+		000000000000000000000076 /* Face3DViewerScreen.swift */,
 		);
 		path = Views;
 		sourceTree = "<group>";
@@ -324,6 +327,7 @@
 		000000000000000150000009 /* FaceWarpCompositor.swift in Sources */,
 		000000000000000150000010 /* CameraView.swift in Sources */,
 		000000000000000150000011 /* LandmarkOverlay.swift in Sources */,
+		000000000000000150000020 /* Face3DViewerScreen.swift in Sources */,
 		000000000000000150000013 /* FaceBlendRenderer.swift in Sources */,
 		000000000000000150000014 /* VideoRecorder.swift in Sources */,
 		000000000000000150000015 /* SendableFaceObservation.swift in Sources */,

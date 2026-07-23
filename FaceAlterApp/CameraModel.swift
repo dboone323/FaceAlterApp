@@ -67,7 +67,6 @@ final class CameraModel: NSObject, ObservableObject, @unchecked Sendable {
             AppLogger.logWarning(AppLogger.camera, message: "Cannot add video output to session")
         }
 
-        session.sessionPreset = .vga640x480
         session.commitConfiguration()
     }
 }
