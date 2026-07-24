@@ -4,16 +4,23 @@ import Vision
 import os.log
 
 /// AVCapture session owner. Thread-safety is managed explicitly: session
-/// configuration/start runs only on the serial `sessionQueue`, the sample-buffer
-/// delegate runs on its own dedicated queue, and `landmarkDetector` is a
-/// `nonisolated(unsafe)` weak reference set from the main actor. Given this
+/// configuration/start runs on the serial `sessionQueue`, and the video
+/// sample-buffer delegate runs on its own dedicated queue. Given this
 /// self-managed synchronization, the type is safe to hand to `@Sendable`
 /// closures (e.g. `DispatchQueue.async`), hence `@unchecked Sendable`.
 final class CameraModel: NSObject, ObservableObject, @unchecked Sendable {
+
     let session = AVCaptureSession()
-    private let sessionQueue = DispatchQueue(label: "FaceAlterApp.camera.session")
+    let photoOutput = AVCapturePhotoOutput()
+    private let videoOutput = AVCaptureVideoDataOutput()
+    private let sessionQueue = DispatchQueue(label: "com.facealtapp.camera.session")
     private var hasConfigured = false
     private nonisolated(unsafe) weak var landmarkDetector: FaceLandmarkDetector?
+
+    // Deferred start / capture readiness — observed via KVO, not a closure.
+    var captureReadiness: AVCapturePhotoOutput.CaptureReadiness? = nil
+    var captureReadinessDescription: String { captureReadiness.map { "\($0)" } ?? "<readyness-unavailable>" }
+    private var readinessObservation: NSKeyValueObservation?
 
     func start() {
         sessionQueue.async { [weak self] in
@@ -40,7 +47,7 @@ final class CameraModel: NSObject, ObservableObject, @unchecked Sendable {
             session.commitConfiguration()
             return
         }
-        
+
         do {
             let videoInput = try AVCaptureDeviceInput(device: videoDevice)
             guard session.canAddInput(videoInput) else {
@@ -56,21 +63,57 @@ final class CameraModel: NSObject, ObservableObject, @unchecked Sendable {
             return
         }
 
-        let output = AVCaptureVideoDataOutput()
-        output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
-        output.setSampleBufferDelegate(self, queue: DispatchQueue(label: "FaceAlterApp.camera.sample"))
-
-        if session.canAddOutput(output) {
-            session.addOutput(output)
+        // Video output — preferred for live face detection/warp path.
+        videoOutput.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
+        videoOutput.setSampleBufferDelegate(self, queue: DispatchQueue(label: "FaceAlterApp.camera.sample"))
+        if session.canAddOutput(videoOutput) {
+            session.addOutput(videoOutput)
             AppLogger.camera.debug("Video output added successfully")
         } else {
             AppLogger.logWarning(AppLogger.camera, message: "Cannot add video output to session")
         }
 
+        // Photo output — high-res stills for reference-photo path.
+        if session.canAddOutput(photoOutput) {
+            session.addOutput(photoOutput)
+            photoOutput.maxPhotoQualityPrioritization = .quality
+            if let largest = videoDevice.activeFormat.supportedMaxPhotoDimensions.max(by: {
+                Int($0.width) * Int($0.height) < Int($1.width) * Int($1.height)
+            }) {
+                photoOutput.maxPhotoDimensions = largest
+            }
+            if photoOutput.isResponsiveCaptureSupported {
+                photoOutput.isResponsiveCaptureEnabled = true
+            }
+            if photoOutput.isFastCapturePrioritizationSupported {
+                photoOutput.isFastCapturePrioritizationEnabled = true
+            }
+            if photoOutput.isZeroShutterLagSupported {
+                photoOutput.isZeroShutterLagEnabled = true
+            }
+            AppLogger.camera.debug("Photo output added successfully")
+        } else {
+            AppLogger.logWarning(AppLogger.camera, message: "Cannot add photo output to session")
+        }
+
+        // Deferred start lives on AVCaptureSession, not on individual outputs.
+        // The protocol-backed delegate path is not compile-time available on
+        // this host SDK, so we observe readiness via KVO and leave deferred
+        // start behavior as best-effort rather than crashing the build.
+        startObservingReadiness()
+
         session.commitConfiguration()
+    }
+
+    private func startObservingReadiness() {
+        readinessObservation = photoOutput.observe(\.captureReadiness, options: [.new]) { [weak self] _, change in
+            guard let self, let readiness = change.newValue else { return }
+            Task { @MainActor in self.captureReadiness = readiness }
+        }
     }
 }
 
+// MARK: - AVCaptureVideoDataOutputSampleBufferDelegate
 extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
     nonisolated func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         guard let detector = landmarkDetector else { return }
