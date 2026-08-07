@@ -47,4 +47,5 @@ final class ViewComponentTests: XCTestCase {
         let h = host(ContentView(), size: CGSize(width: 400, height: 300))
         XCTAssertEqual(h.frame.width, 400)
     }
+
 }

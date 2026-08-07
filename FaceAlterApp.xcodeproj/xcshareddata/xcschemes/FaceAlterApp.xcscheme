@@ -39,6 +39,16 @@
                ReferencedContainer = "container:FaceAlterApp.xcodeproj">
             </BuildableReference>
          </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "000000000000000102000000"
+               BuildableName = "FaceAlterAppUITests.xctest"
+               BlueprintName = "FaceAlterAppUITests"
+               ReferencedContainer = "container:FaceAlterApp.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction

@@ -6,16 +6,31 @@ import Vision
 
 @MainActor
 enum FaceWarpCompositor {
-    /// Low-pass state for the 3D pose delta (yaw/pitch/roll), eased across
-    /// frames so head turns read smoothly instead of jittering.
-    private static var smoothedDelta = HeadPose()
-    /// Low-pass state for the 3D anchor points, EMA'd across frames so the
-    /// fitted mesh tracks the head without per-frame jitter. Keyed to frame size
-    /// — reset when the live frame dimensions change so stale anchors from a
-    /// different resolution can't corrupt the fit (this is process-global state,
-    /// and tests call the path at multiple sizes).
-    private static var smoothedAnchors: [CGPoint]?
-    private static var smoothedAnchorsSize: CGSize?
+    /// All cross-frame smoothing state, grouped into a single value so it can be
+    /// reset atomically. This is process-global temporal state: it is only valid
+    /// for one continuous stream of frames at one resolution. Tests that call the
+    /// compositor at different sizes (or that assert on the first frame) must
+    /// call `resetSmoothingState()` in `setUp`, otherwise state leaks between
+    /// cases and makes them order-dependent.
+    struct SmoothingState {
+        /// Low-pass state for the 3D pose delta (yaw/pitch/roll), eased across
+        /// frames so head turns read smoothly instead of jittering.
+        var delta = HeadPose()
+        /// Low-pass state for the 3D anchor points, EMA'd across frames so the
+        /// fitted mesh tracks the head without per-frame jitter. Keyed to frame
+        /// size — reset when the live frame dimensions change so stale anchors
+        /// from a different resolution can't corrupt the fit.
+        var anchors: [CGPoint]?
+        var anchorsSize: CGSize?
+    }
+
+    private static var smoothing = SmoothingState()
+
+    /// Clears all cross-frame smoothing state. Call between independent frame
+    /// streams (and from test `setUp`) so no temporal state leaks across them.
+    static func resetSmoothingState() {
+        smoothing = SmoothingState()
+    }
     /// Full-frame face swap. The reference face is warped (TPS, reference
     /// landmarks -> live landmarks) at the LIVE frame resolution, then blended
     /// over the live frame through a feathered mask around the live face. Working
@@ -97,17 +112,17 @@ enum FaceWarpCompositor {
             let targetPitch = clamp(livePose.pitch - refPose.pitch) * 0.5
             let targetRoll = clamp(livePose.roll - refPose.roll) * 0.6
             let a: Float = 0.35
-            Self.smoothedDelta.yaw += a * (targetYaw - Self.smoothedDelta.yaw)
-            Self.smoothedDelta.pitch += a * (targetPitch - Self.smoothedDelta.pitch)
-            Self.smoothedDelta.roll += a * (targetRoll - Self.smoothedDelta.roll)
+            Self.smoothing.delta.yaw += a * (targetYaw - Self.smoothing.delta.yaw)
+            Self.smoothing.delta.pitch += a * (targetPitch - Self.smoothing.delta.pitch)
+            Self.smoothing.delta.roll += a * (targetRoll - Self.smoothing.delta.roll)
 
             let cx = refLandmarks.map { $0.x }.reduce(0, +) / CGFloat(refLandmarks.count)
             let cy = refLandmarks.map { $0.y }.reduce(0, +) / CGFloat(refLandmarks.count)
             let centred = refLandmarks.map { CGPoint(x: $0.x - cx, y: $0.y - cy) }
             let rotated = PoseTransformer.rotate(points: centred,
-                                                 yaw: Self.smoothedDelta.yaw,
-                                                 pitch: Self.smoothedDelta.pitch,
-                                                 roll: Self.smoothedDelta.roll)
+                                                 yaw: Self.smoothing.delta.yaw,
+                                                 pitch: Self.smoothing.delta.pitch,
+                                                 roll: Self.smoothing.delta.roll)
             sourcePoints = rotated.map { CGPoint(x: $0.x + cx, y: $0.y + cy) }
         }
 
@@ -291,16 +306,19 @@ enum FaceWarpCompositor {
         // so anchors from a different resolution can't leak in. ---
         let rawAnchors = [leftEye, rightEye, nose, mouthLeft, mouthRight]
         let a: CGFloat = 0.4
-        if let prev = Self.smoothedAnchors, prev.count == rawAnchors.count,
-           Self.smoothedAnchorsSize == liveSize {
-            Self.smoothedAnchors = zip(prev, rawAnchors).map {
+        let observed: [CGPoint]
+        if let prev = Self.smoothing.anchors, prev.count == rawAnchors.count,
+           Self.smoothing.anchorsSize == liveSize {
+            let eased = zip(prev, rawAnchors).map {
                 CGPoint(x: $0.x + a * ($1.x - $0.x), y: $0.y + a * ($1.y - $0.y))
             }
+            Self.smoothing.anchors = eased
+            observed = eased
         } else {
-            Self.smoothedAnchors = rawAnchors
-            Self.smoothedAnchorsSize = liveSize
+            Self.smoothing.anchors = rawAnchors
+            Self.smoothing.anchorsSize = liveSize
+            observed = rawAnchors
         }
-        let observed = Self.smoothedAnchors!
 
         // --- Derive per-frame expression from live landmark ratios. ---
         let expr = expression(from: lm, b: b, w: w, h: h,

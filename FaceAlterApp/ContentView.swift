@@ -19,17 +19,15 @@ struct ContentView: View {
         ZStack {
             CameraView(session: cameraModel.session)
                 .edgesIgnoringSafeArea(.all)
+                .accessibilityIdentifier("mainCameraView")
 
-            // Live styled preview: AVCaptureVideoPreviewLayer cannot be
-            // filtered, so when a style is active the detector publishes a
-            // CIFilter-styled copy of each camera frame which we draw OVER the
-            // raw preview. This is what makes "Apply Style" a visible effect.
             if let styled = landmarkDetector.styledPreviewImage {
                 Image(nsImage: styled)
                     .resizable()
                     .scaledToFill()
                     .edgesIgnoringSafeArea(.all)
                     .allowsHitTesting(false)
+                    .accessibilityIdentifier("styledPreviewImage")
             }
 
             if let points = landmarkDetector.landmarkPoints {
@@ -94,6 +92,7 @@ struct ContentView: View {
                             }
                         }
                         .pickerStyle(.segmented)
+                        .accessibilityIdentifier("mainStylePicker")
 
                         HStack {
                             Button {
@@ -105,6 +104,7 @@ struct ContentView: View {
                             .disabled(landmarkDetector.currentObservation == nil)
                             .accessibilityLabel("Take Reference Photo")
                             .accessibilityHint("Captures a reference photo from the camera feed for facial landmark tracking")
+                            .accessibilityIdentifier("mainTakeReferenceButton")
 
                             Button {
                                 choosePhoto()
@@ -114,6 +114,7 @@ struct ContentView: View {
                             .buttonStyle(.bordered)
                             .accessibilityLabel("Choose Photo")
                             .accessibilityHint("Select a photo from disk to process for face warping")
+                            .accessibilityIdentifier("mainChoosePhotoButton")
 
                             Button {
                                 showWarpScreen = true
@@ -124,6 +125,7 @@ struct ContentView: View {
                             .disabled(referencePhotoStore.references.isEmpty)
                             .accessibilityLabel("Start Warp")
                             .accessibilityHint("Apply face warping transformation to the camera feed")
+                            .accessibilityIdentifier("mainWarpButton")
 
                             Button {
                                 show3DViewer = true
@@ -134,6 +136,7 @@ struct ContentView: View {
                             .disabled(referencePhotoStore.references.isEmpty)
                             .accessibilityLabel("View 3D Face Model")
                             .accessibilityHint("Shows the fitted face mesh in a rotatable, zoomable 3D viewer with glTF export")
+                            .accessibilityIdentifier("main3DModelButton")
                         }
 
                         Button {
@@ -149,6 +152,7 @@ struct ContentView: View {
                         .buttonStyle(.borderedProminent)
                         .accessibilityLabel(landmarkDetector.isRecordingVideo ? "Stop Video Recording" : "Start Video Recording")
                         .accessibilityHint(landmarkDetector.isRecordingVideo ? "Stops recording the video and prompts to save it" : "Starts recording the face warp video")
+                        .accessibilityIdentifier("mainRecordVideoButton")
 
                         Button {
                             applyCurrentStyle()
@@ -159,6 +163,7 @@ struct ContentView: View {
                         .disabled(selectedStyle == .none)
                         .accessibilityLabel("Apply Style Filter")
                         .accessibilityHint("Applies the currently selected filter style as a live effect over the camera preview")
+                        .accessibilityIdentifier("mainApplyStyleButton")
                     }
                     .padding()
                 }
@@ -190,6 +195,27 @@ struct ContentView: View {
                     processSelectedPhoto(at: fileURL)
                     if UserDefaults.standard.bool(forKey: "autoWarp") {
                         showWarpScreen = true
+                    }
+                }
+            }
+            // UI-test seam: XCUITest drives the real app process, but the Warp
+            // and 3D Model buttons are gated on
+            // `referencePhotoStore.references.isEmpty`, which can never become
+            // false in a test environment with no camera and no file picker.
+            // Launching with `-uitest-seed-reference` seeds one reference
+            // through the store's real DEBUG API so those controls become
+            // reachable. Inert unless the argument is passed.
+            if ProcessInfo.processInfo.arguments.contains("-uitest-seed-reference"),
+               referencePhotoStore.references.isEmpty {
+                let side = 256
+                if let ctx = CGContext(data: nil, width: side, height: side,
+                                       bitsPerComponent: 8, bytesPerRow: 0,
+                                       space: CGColorSpaceCreateDeviceRGB(),
+                                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) {
+                    ctx.setFillColor(CGColor(red: 0.5, green: 0.4, blue: 0.35, alpha: 1))
+                    ctx.fill(CGRect(x: 0, y: 0, width: side, height: side))
+                    if let cg = ctx.makeImage() {
+                        referencePhotoStore.updateFallback(from: cg)
                     }
                 }
             }
