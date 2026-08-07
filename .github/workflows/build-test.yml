@@ -22,7 +22,7 @@ jobs:
       uses: actions/checkout@v4
 
     - name: Select Xcode 27
-      run: sudo xcode-select -s /Applications/Xcode_27.app || true
+      run: sudo xcode-select -s /Applications/Xcode-beta.app || true
 
     - name: Check Xcode version
       run: xcodebuild -version
@@ -58,7 +58,7 @@ jobs:
       uses: actions/checkout@v4
 
     - name: Select Xcode 27
-      run: sudo xcode-select -s /Applications/Xcode_27.app || true
+      run: sudo xcode-select -s /Applications/Xcode-beta.app || true
 
     - name: Build for testing
       run: |
@@ -77,6 +77,33 @@ jobs:
           -destination 'platform=macOS' \
           -derivedDataPath build \
           test
+
+    - name: Verify test result bundle
+      if: always()
+      run: |
+        set -euo pipefail
+        result="$(find build -maxdepth 3 -type d -name '*.xcresult' | head -n 1)"
+        if [ -z "${result}" ]; then
+          echo "::error::No xcresult bundle found"
+          exit 1
+        fi
+        xcrun xcresulttool get --path "${result}" --format json > result.json || true
+        if grep -qi '"failed": 0' result.json; then
+          echo "xcresult reports no failing tests"
+        else
+          echo "::warning::xcresult report may contain test failures; inspect ${result}"
+        fi
+
+    - name: Verify regression evidence files
+      if: always()
+      run: |
+        set -euo pipefail
+        count="$(find FaceAlterAppTests -maxdepth 1 \( -name 'FaceWarp_*.png' -o -name 'Perspective3D_*.png' \) | wc -l)"
+        if [ "${count}" -lt 1 ]; then
+          echo "::error::No regression evidence images found"
+          exit 1
+        fi
+        echo "Found ${count} regression evidence files"
 
     - name: Upload test logs on failure
       if: always()

@@ -16,6 +16,7 @@ import Vision
 struct LandmarkOverlay: View {
     let points: [CGPoint]
     var observation: VNFaceObservation? = nil
+    static let accessibilityIdentifier = "landmarkOverlay"
 
     var body: some View {
         GeometryReader { proxy in
@@ -26,7 +27,6 @@ struct LandmarkOverlay: View {
                     func viewPoints(_ region: VNFaceLandmarkRegion2D?) -> [CGPoint] {
                         guard let pts = region?.normalizedPoints, !pts.isEmpty else { return [] }
                         return pts.map { p in
-                            // face-local (bottom-left) -> full-image normalized -> view px (top-left)
                             let nx = b.minX + p.x * b.width
                             let ny = b.minY + p.y * b.height
                             return CGPoint(x: nx * size.width, y: (1 - ny) * size.height)
@@ -54,8 +54,6 @@ struct LandmarkOverlay: View {
                     stroke(lm.outerLips, closed: true, color: .red)
                     stroke(lm.innerLips, closed: true, color: .pink)
                 } else {
-                    // No region info: draw each normalized landmark as a dot,
-                    // scaled to the view so the points are actually visible.
                     for p in points {
                         let c = CGPoint(x: p.x * size.width, y: (1 - p.y) * size.height)
                         let r: CGFloat = 2
@@ -67,5 +65,6 @@ struct LandmarkOverlay: View {
                 }
             }
         }
+        .accessibilityIdentifier(Self.accessibilityIdentifier)
     }
 }

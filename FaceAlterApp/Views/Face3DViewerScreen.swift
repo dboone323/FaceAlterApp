@@ -49,6 +49,7 @@ struct Face3DViewerScreen: View {
                           options: [.allowsCameraControl, .autoenablesDefaultLighting])
                     .accessibilityLabel("3D face mesh viewer")
                     .accessibilityHint("Drag to rotate, pinch or scroll to zoom the fitted face mesh")
+                    .accessibilityIdentifier("face3DViewerSceneView")
             } else {
                 VStack(spacing: 8) {
                     Image(systemName: "person.crop.square.badge.camera")
@@ -58,6 +59,7 @@ struct Face3DViewerScreen: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .foregroundColor(.secondary)
+                .accessibilityIdentifier("face3DViewerEmptyState")
             }
         }
         .alert(isPresented: $showExportAlert) {

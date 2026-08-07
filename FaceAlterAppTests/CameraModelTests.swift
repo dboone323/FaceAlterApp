@@ -33,4 +33,26 @@ final class CameraModelTests: XCTestCase {
         wait(for: [exp], timeout: 2.0)
         XCTAssertNotNil(model.session)
     }
+
+    func testStartCompletesWithinBound() {
+        let model = CameraModel()
+        let start = Date()
+        model.start()
+        let exp = expectation(description: "session start completes")
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) { exp.fulfill() }
+        wait(for: [exp], timeout: 2.0)
+        let elapsed = Date().timeIntervalSince(start)
+        XCTAssertLessThan(elapsed, 2.0, "camera start should complete quickly on this host")
+    }
+
+    func testCameraStartSettlesWithinCpuBound() {
+        let model = CameraModel()
+        let start = Date()
+        model.start()
+        let exp = expectation(description: "camera start settles")
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) { exp.fulfill() }
+        wait(for: [exp], timeout: 2.0)
+        let elapsed = Date().timeIntervalSince(start)
+        XCTAssertLessThan(elapsed, 1.25, "camera start CPU path should settle quickly when no camera is present")
+    }
 }

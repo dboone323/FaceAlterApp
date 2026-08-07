@@ -4,6 +4,7 @@ import AppKit
 
 struct CameraView: NSViewRepresentable {
     let session: AVCaptureSession
+    static let accessibilityIdentifier = "cameraView"
 
     func makeNSView(context: Context) -> NSView {
         let view = NSView()

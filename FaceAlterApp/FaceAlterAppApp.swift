@@ -11,6 +11,8 @@ public enum AppLogger {
     public static let photoProcessing = os.Logger(subsystem: subsystem, category: "photoProcessing")
     public static let ui = os.Logger(subsystem: subsystem, category: "ui")
     public static let general = os.Logger(subsystem: subsystem, category: "general")
+    public static let arkit = os.Logger(subsystem: subsystem, category: "arkit")
+    public static let rawProcessor = os.Logger(subsystem: subsystem, category: "rawProcessor")
 }
 
 /// Extension to log errors with standard formatting

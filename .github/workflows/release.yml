@@ -23,7 +23,7 @@ jobs:
         echo "Building release: $VERSION"
 
     - name: Select Xcode 27
-      run: sudo xcode-select -s /Applications/Xcode_27.app || true
+      run: sudo xcode-select -s /Applications/Xcode-beta.app || true
 
     - name: Run tests
       run: |

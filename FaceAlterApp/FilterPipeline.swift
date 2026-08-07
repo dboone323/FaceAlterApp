@@ -10,6 +10,7 @@ enum FilterType: String, CaseIterable, Identifiable {
     case cool = "Cool Tone"
     case contrast = "Contrast Boost"
     case fade = "Faded"
+    case raw9 = "RAW 9"
 
     var id: String { rawValue }
     var displayName: String { rawValue }
@@ -52,6 +53,8 @@ struct FilterPipeline {
                 "inputContrast": 0.92,
                 "inputBrightness": 0.04
             ])
+        case .raw9:
+            break
         }
 
         let context = CIContext()
@@ -63,5 +66,9 @@ struct FilterPipeline {
         let img = NSImage(size: image.size)
         img.addRepresentation(rep)
         return img
+    }
+
+    static func processedRAW9Image(for url: URL) -> NSImage? {
+        RAW9Processor.processedImage(for: url)
     }
 }

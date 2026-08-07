@@ -60,6 +60,14 @@ struct WarpScreen: View {
                                 observation: landmarkDetector.currentObservation)
                     .edgesIgnoringSafeArea(.all)
                     .allowsHitTesting(false)
+
+                // Phase 6: RealityKit 3D surface anchored to the same landmark
+                // cloud. Renders as a translucent form over the face; safe to
+                // show alongside the 2D stroke overlay.
+                RealityKitOverlay(points: points,
+                                  observation: landmarkDetector.currentObservation)
+                    .edgesIgnoringSafeArea(.all)
+                    .allowsHitTesting(false)
             }
 
             // Real error surface: when the Metal warp pipeline fails, show the
@@ -91,6 +99,7 @@ struct WarpScreen: View {
                     .buttonStyle(.bordered)
                     .accessibilityLabel("Back")
                     .accessibilityHint("Close the warp screen and return to the camera view")
+                    .accessibilityIdentifier("warpScreenBackButton")
 
                     Button {
                         chooseReferencePhoto()
@@ -100,6 +109,7 @@ struct WarpScreen: View {
                     .buttonStyle(.bordered)
                     .accessibilityLabel("Upload Reference Photo")
                     .accessibilityHint("Select a photo from disk to use as the warp reference on this screen")
+                    .accessibilityIdentifier("warpScreenUploadReferenceButton")
 
                     Spacer()
 
@@ -112,6 +122,7 @@ struct WarpScreen: View {
                         .buttonStyle(.bordered)
                         .accessibilityLabel("Open Last Recording")
                         .accessibilityHint("Open the directory containing the last recorded video")
+                        .accessibilityIdentifier("warpScreenOpenRecordingButton")
                     }
                 }
                 .padding(.horizontal)
@@ -132,6 +143,7 @@ struct WarpScreen: View {
                     .contentShape(Rectangle())
                     .accessibilityLabel("Blend Settings Panel")
                     .accessibilityHint("Drag to move this panel out of the way")
+                    .accessibilityIdentifier("warpScreenBlendSettingsPanel")
                     .gesture(DragGesture()
                         .onChanged { value in
                             panelOffset = CGSize(width: panelOffset.width + value.translation.width,
@@ -147,6 +159,7 @@ struct WarpScreen: View {
                     .pickerStyle(.segmented)
                     .accessibilityLabel("Filter Selection")
                     .accessibilityHint("Choose the image filter to apply")
+                    .accessibilityIdentifier("warpScreenFilterPicker")
 
                     Picker("Blend Mode", selection: $settings.mode) {
                         ForEach(FaceBlendMode.allCases) { mode in
@@ -155,6 +168,7 @@ struct WarpScreen: View {
                     }
                     .accessibilityLabel("Blend Mode Selection")
                     .accessibilityHint("Choose how to blend the warped face with the background")
+                    .accessibilityIdentifier("warpScreenBlendModePicker")
 
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
@@ -228,6 +242,7 @@ struct WarpScreen: View {
                     .disabled(blendedImage == nil)
                     .accessibilityLabel("Capture Still Photo")
                     .accessibilityHint("Save the current blended face image as a photo")
+                    .accessibilityIdentifier("warpScreenCaptureStillButton")
 
                     Button {
                         if landmarkDetector.isRecordingVideo {
@@ -249,6 +264,7 @@ struct WarpScreen: View {
                     .controlSize(.large)
                     .accessibilityLabel(landmarkDetector.isRecordingVideo ? "Stop Video Recording" : "Start Video Recording")
                     .accessibilityHint(landmarkDetector.isRecordingVideo ? "Stop recording video of the warped face" : "Start recording video of the warped face")
+                    .accessibilityIdentifier("warpScreenRecordVideoButton")
                 }
                 .padding()
                 .frame(width: 260)
