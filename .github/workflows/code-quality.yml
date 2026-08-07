@@ -39,18 +39,7 @@ jobs:
     - name: Select Xcode 27
       run: sudo xcode-select -s /Applications/Xcode-beta.app || true
 
-    - name: Clean build
+    - name: Clean build from a clean state
       run: |
-        xcodebuild \
-          -scheme FaceAlterApp \
-          -configuration Debug \
-          -destination 'platform=macOS' \
-          clean
-
-    - name: Build from clean state
-      run: |
-        xcodebuild \
-          -scheme FaceAlterApp \
-          -configuration Debug \
-          -destination 'platform=macOS' \
-          build
+        make clean
+        make build

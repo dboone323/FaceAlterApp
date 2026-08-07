@@ -20,7 +20,7 @@ Commands run on Xcode 27 beta / Swift 6.4 (`/Applications/Xcode-beta.app`):
 | Build | `make build` | **BUILD SUCCEEDED**, zero source warnings |
 | Unit tests | `make test` | **131 executed, 0 failures** |
 | UI tests | `make test` | **4 executed, 0 failures** |
-| Coverage | `make coverage` | **78.66%** app line coverage (gate min 78.0%) — **PASSED** |
+| Coverage | `make coverage` | **79.04%** app line coverage (gate min 78.0%) — **PASSED** |
 
 ### Toolchain / platform
 - `SWIFT_VERSION = 6.4` on all four build configurations.
@@ -84,6 +84,19 @@ Commands run on Xcode 27 beta / Swift 6.4 (`/Applications/Xcode-beta.app`):
   `smoothedAnchorsSize`) became one `SmoothingState` value behind
   `resetSmoothingState()`, so temporal state can be cleared atomically and does
   not leak between tests. Also removed a force-unwrap on the anchor array.
+- **VideoRecorder migrated to the macOS 27 AVFoundation API.**
+  `AVAssetWriterInputPixelBufferAdaptor` → `AVAssetWriterInput.PixelBufferReceiver`
+  (via `writer.inputPixelBufferReceiver(for:pixelBufferAttributes:)`),
+  `startWriting()` → `try writer.start()`, and the `isReadyForMoreMediaData`
+  poll → async `append(_:with:)`. The poll was a real bug, not just a
+  deprecation: it returned early when the writer was busy, silently dropping
+  frames. Also fixed a latent pixel-format mismatch (32BGRA buffer drawn with
+  an RGBA `CGContext`). Build is now warning-free.
+- **CI now runs the same gate as developers.** The workflow called
+  hand-rolled `xcodebuild` steps that skipped the UI tests and the coverage
+  floor entirely, and its "verify results" step only emitted `::warning::` on
+  failure — so the job stayed green even when tests failed. It now runs
+  `make ci`, whose non-zero exit fails the build.
 - **Coverage gate added.** `make test` writes `build/FaceAlterApp.xcresult`;
   `make coverage` reads the app target's line coverage via `xcrun xccov` and
   fails below `COVERAGE_MIN`.
@@ -93,28 +106,29 @@ Commands run on Xcode 27 beta / Swift 6.4 (`/Applications/Xcode-beta.app`):
 ## 3) Known Issues / Next Actions
 
 ### Immediate
-- [ ] **AVFoundation deprecations surfaced by the macOS 27 floor.**
-      `VideoRecorder.swift` emits 6 deprecation warnings — the only warnings in
-      the build. Migrate to the macOS 27 async API:
-  - `AVAssetWriterInputPixelBufferAdaptor` → `AVAssetWriter.inputPixelBufferReceiver(for:pixelBufferAttributes:)`
-  - `startWriting()` → `start()`
-  - `add(_:)` → `AVAssetWriter.inputReceiver(for:...)`
-  - `expectsMediaDataInRealTime` → input receiver's `appendImmediately(...)`
-  - `isReadyForMoreMediaData` → input receiver's async `append(...)`
+- [ ] **Three files have literally zero test coverage.** The 79% aggregate
+      hides them. In cost order:
+  - `RAW9Processor.swift` — 0.00%. Pure image processing, no camera needed;
+    testable directly against the `test_face.jpg` fixture.
+  - `Views/Face3DViewerScreen.swift` — 0.00%.
+  - `FaceTrackingSession.swift` — 0.00%. ARKit-backed, so this likely needs
+    an environment gate rather than a plain unit test.
+- [ ] `WarpScreen.swift` at 65.19% and `CameraModel.swift` at 73.68% are the
+      lowest non-zero files.
 
 ### Near-term quality gates
 - [ ] Raise `COVERAGE_MIN` as coverage improves. Never lower it to make a run
-      pass. Current floor 78.0%, actual 78.66%.
+      pass. Current floor 78.0%, actual 79.04%.
 - [ ] Expand XCUITest coverage beyond the warp screen (capture, record, 3D
-      viewer flows) now that the target and seeding seam exist.
+      viewer flows) now that the target and the fixture-photo seam exist.
 
 ### Release checklist (re-verify every time; do not pre-check)
 - [x] `make clean`
 - [x] `make build` succeeds
 - [x] `make test` succeeds — 131 unit + 4 UI, 0 failures
-- [x] `make coverage` passes — 78.66% ≥ 78.0%
+- [x] `make coverage` passes — 79.04% ≥ 78.0%
 - [x] Regression evidence files present
-- [ ] Resolve `VideoRecorder` deprecations
+- [x] Zero build warnings
 - [ ] Tag release only after the above pass
 
 ---
@@ -145,7 +159,7 @@ FaceAlterApp/
 │   ├── ReferencePhotoStore.swift
 │   ├── SendableFaceObservation.swift
 │   ├── TPSWarp.swift
-│   ├── VideoRecorder.swift            # macOS 27 deprecations pending
+│   ├── VideoRecorder.swift            # macOS 27 async PixelBufferReceiver API
 │   ├── WarpPipeline.swift
 │   ├── WarpScreen.swift
 │   └── Views/

@@ -309,6 +309,35 @@ enum TestFactory {
         try? handler.perform([request])
         return request.results?.first { $0.landmarks != nil }
     }
+
+    /// A real `CVPixelBuffer` (32BGRA) filled with a solid color. Unlike
+    /// `sampleBuffer`, this is just the pixel buffer — used to exercise code
+    /// paths that take a `CVPixelBuffer` directly rather than a
+    /// `CMSampleBuffer`.
+    static func pixelBuffer(width: Int = 32, height: Int = 32) -> CVPixelBuffer {
+        var pb: CVPixelBuffer?
+        let attrs: [String: Any] = [
+            kCVPixelBufferCGImageCompatibilityKey as String: true,
+            kCVPixelBufferCGBitmapContextCompatibilityKey as String: true
+        ]
+        CVPixelBufferCreate(kCFAllocatorDefault, width, height,
+                            kCVPixelFormatType_32BGRA, attrs as CFDictionary, &pb)
+        let pixelBuffer = pb!
+        CVPixelBufferLockBaseAddress(pixelBuffer, [])
+        if let base = CVPixelBufferGetBaseAddress(pixelBuffer) {
+            let ctx = CGContext(data: base,
+                                width: width,
+                                height: height,
+                                bitsPerComponent: 8,
+                                bytesPerRow: CVPixelBufferGetBytesPerRow(pixelBuffer),
+                                space: CGColorSpaceCreateDeviceRGB(),
+                                bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+            ctx?.setFillColor(NSColor.blue.cgColor)
+            ctx?.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        }
+        CVPixelBufferUnlockBaseAddress(pixelBuffer, [])
+        return pixelBuffer
+    }
 }
 
 

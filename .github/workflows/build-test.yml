@@ -28,13 +28,7 @@ jobs:
       run: xcodebuild -version
 
     - name: Build Debug Configuration
-      run: |
-        xcodebuild \
-          -scheme FaceAlterApp \
-          -configuration Debug \
-          -destination 'platform=macOS' \
-          -derivedDataPath build \
-          build
+      run: make build
 
   lint:
     name: SwiftLint Code Quality
@@ -60,39 +54,13 @@ jobs:
     - name: Select Xcode 27
       run: sudo xcode-select -s /Applications/Xcode-beta.app || true
 
-    - name: Build for testing
-      run: |
-        xcodebuild \
-          -scheme FaceAlterApp \
-          -configuration Debug \
-          -destination 'platform=macOS' \
-          -derivedDataPath build \
-          build-for-testing
-
-    - name: Run unit tests
-      run: |
-        xcodebuild \
-          -scheme FaceAlterApp \
-          -configuration Debug \
-          -destination 'platform=macOS' \
-          -derivedDataPath build \
-          test
-
-    - name: Verify test result bundle
-      if: always()
-      run: |
-        set -euo pipefail
-        result="$(find build -maxdepth 3 -type d -name '*.xcresult' | head -n 1)"
-        if [ -z "${result}" ]; then
-          echo "::error::No xcresult bundle found"
-          exit 1
-        fi
-        xcrun xcresulttool get --path "${result}" --format json > result.json || true
-        if grep -qi '"failed": 0' result.json; then
-          echo "xcresult reports no failing tests"
-        else
-          echo "::warning::xcresult report may contain test failures; inspect ${result}"
-        fi
+    # Runs the SAME gate developers run locally: build, then the unit and UI
+    # test targets with coverage instrumentation, then the coverage floor.
+    # Any test failure or a coverage regression fails this job via make's
+    # non-zero exit — do not replace this with hand-rolled xcodebuild steps
+    # that only emit ::warning:: on failure.
+    - name: Build, test, and enforce coverage gate
+      run: make ci
 
     - name: Verify regression evidence files
       if: always()
@@ -105,10 +73,10 @@ jobs:
         fi
         echo "Found ${count} regression evidence files"
 
-    - name: Upload test logs on failure
+    - name: Upload test results on failure
       if: always()
       uses: actions/upload-artifact@v4
       with:
-        name: test-logs
-        path: build/**/*.xcresult
+        name: test-results
+        path: build/FaceAlterApp.xcresult
         retention-days: 7
