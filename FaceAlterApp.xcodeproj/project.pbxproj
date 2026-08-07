@@ -7,6 +7,7 @@
 		objects = {
 		
 		/* Begin PBXBuildFile section */
+		0000000000000001500000B1 /* test_face.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000006D /* test_face.jpg */; };
 		0000000000000001500000A1 /* WarpScreenUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0000000000000000000000A1 /* WarpScreenUITests.swift */; };
 		000000000000000150000000 /* FaceAlterAppApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000030 /* FaceAlterAppApp.swift */; };
 		000000000000000150000001 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000031 /* ContentView.swift */; };
@@ -362,6 +363,7 @@
 		000000000000000142000000 /* Resources */ = {
 		isa = PBXResourcesBuildPhase;
 		files = (
+		0000000000000001500000B1 /* test_face.jpg in Resources */,
 		);
 		};
 		000000000000000140000000 /* Resources */ = {

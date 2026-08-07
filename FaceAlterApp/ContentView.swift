@@ -198,27 +198,6 @@ struct ContentView: View {
                     }
                 }
             }
-            // UI-test seam: XCUITest drives the real app process, but the Warp
-            // and 3D Model buttons are gated on
-            // `referencePhotoStore.references.isEmpty`, which can never become
-            // false in a test environment with no camera and no file picker.
-            // Launching with `-uitest-seed-reference` seeds one reference
-            // through the store's real DEBUG API so those controls become
-            // reachable. Inert unless the argument is passed.
-            if ProcessInfo.processInfo.arguments.contains("-uitest-seed-reference"),
-               referencePhotoStore.references.isEmpty {
-                let side = 256
-                if let ctx = CGContext(data: nil, width: side, height: side,
-                                       bitsPerComponent: 8, bytesPerRow: 0,
-                                       space: CGColorSpaceCreateDeviceRGB(),
-                                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) {
-                    ctx.setFillColor(CGColor(red: 0.5, green: 0.4, blue: 0.35, alpha: 1))
-                    ctx.fill(CGRect(x: 0, y: 0, width: side, height: side))
-                    if let cg = ctx.makeImage() {
-                        referencePhotoStore.updateFallback(from: cg)
-                    }
-                }
-            }
             #endif
         }
     }

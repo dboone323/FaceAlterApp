@@ -25,11 +25,22 @@ final class WarpScreenUITests: XCTestCase {
     override func setUp() async throws {
         try await super.setUp()
         continueAfterFailure = false
+
+        // The Warp button is `.disabled(referencePhotoStore.references.isEmpty)`,
+        // so the warp screen is unreachable until a real reference exists. A
+        // test environment has no camera and cannot drive the NSOpenPanel file
+        // picker, so we hand the app the bundled fixture photo through its
+        // existing DEBUG `testPhoto` seam. The app then runs the SAME code path
+        // as a user upload: NSImage load -> CGImage -> VNDetectFaceLandmarksRequest
+        // -> ReferencePhotoStore.update(from:observation:). This is real Vision
+        // detection on a real face photo, not a synthetic stand-in.
+        let fixture = try XCTUnwrap(
+            Bundle(for: Self.self).url(forResource: "test_face", withExtension: "jpg"),
+            "test_face.jpg must be bundled into the UI test target"
+        )
+
         app = XCUIApplication()
-        // Seeds one reference photo so the Warp button is enabled; without it
-        // the control is disabled and the warp screen is unreachable in a
-        // test environment that has no camera and no file picker.
-        app.launchArguments += ["-uitest-seed-reference"]
+        app.launchArguments += ["-testPhoto", fixture.path]
         app.launch()
     }
 
@@ -45,8 +56,16 @@ final class WarpScreenUITests: XCTestCase {
         let openWarp = app.buttons["mainWarpButton"]
         XCTAssertTrue(openWarp.waitForExistence(timeout: 10),
                       "Expected the ContentView control that opens the warp screen")
-        XCTAssertTrue(openWarp.isEnabled,
-                      "Expected the Warp button to be enabled once a reference is seeded")
+
+        // Vision detection on the fixture runs asynchronously off the main
+        // thread, so the button is briefly still disabled after launch. Wait
+        // for it to become enabled rather than asserting immediately.
+        let enabled = NSPredicate(format: "isEnabled == true")
+        expectation(for: enabled, evaluatedWith: openWarp)
+        waitForExpectations(timeout: 30) { error in
+            XCTAssertNil(error, "Warp button never became enabled — face detection on the fixture photo did not produce a reference")
+        }
+
         openWarp.click()
     }
 
@@ -83,7 +102,12 @@ final class WarpScreenUITests: XCTestCase {
 
         let back = app.buttons["warpScreenBackButton"]
         XCTAssertTrue(back.waitForExistence(timeout: 10))
-        back.click()
+        // Click via a resolved coordinate rather than `back.click()`. Dismissing
+        // the warp screen tears down the element the click is being dispatched
+        // against, and XCUITest's post-click snapshot refresh then fails with
+        // "No matches found for Descendant with identity binding to AX element".
+        // A coordinate tap does not re-resolve the element after the hit.
+        back.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
 
         // Returning to ContentView means the entry control is on screen again
         // and the warp screen's Back button is gone. Query the button freshly:
