@@ -6,13 +6,13 @@ CONFIG      := Debug
 RESULT      := build/FaceAlterApp.xcresult
 # Minimum acceptable line coverage for the app target.
 #
-# Set BELOW observed run-to-run variance, not at the optimistic high. Coverage
-# here swings ~3 points between identical runs (camera/ARKit/tracking paths and
-# the UI test exercise different app branches nondeterministically), so a floor
-# parked inside that band (e.g. 78%) flakes a green build. 74% sits under the
-# observed minimum (~76.7%) and still trips a real regression. Raise it only as
-# the *stable* floor rises — never to chase a single high run.
-COVERAGE_MIN := 74.0
+# Set with margin below the observed floor. Coverage swings ~1.5 points between
+# identical runs (camera/ARKit/tracking paths and the UI tests exercise
+# different app branches nondeterministically). 78% sits ~5 points under the
+# observed minimum (~83%), so a green build will not flake the gate, while a
+# real regression (e.g. a whole file dropping out) still trips it. Raise it
+# only as the *stable* floor rises — never to chase a single high run.
+COVERAGE_MIN := 78.0
 
 .PHONY: build test ci clean coverage
 build:

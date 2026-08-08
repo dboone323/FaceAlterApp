@@ -46,8 +46,12 @@ struct RealityKitOverlay: View {
     /// Builds a `ModelEntity` whose mesh is a triangle-fan surface over the
     /// landmark cloud. Returns `nil` when there are too few points to form a
     /// surface (avoids an empty/NaN mesh that RealityKit would reject).
-    private static func buildMeshEntity(points: [CGPoint],
-                                        observation: VNFaceObservation?) -> ModelEntity? {
+    ///
+    /// Inherits the struct's main-actor isolation (RealityKit's mesh APIs are
+    /// main-actor), so callers — including the unit tests, which run
+    /// `@MainActor` — must be on the main actor.
+    static func buildMeshEntity(points: [CGPoint],
+                                observation: VNFaceObservation?) -> ModelEntity? {
         let cloud = points.isEmpty
             ? (observation?.landmarks?.allPoints?.normalizedPoints ?? []).map { p in
                 CGPoint(x: p.x, y: p.y)
