@@ -45,6 +45,7 @@
 		000000000000000160000009 /* TestFactory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000068 /* TestFactory.swift */; };
 		00000000000000016000000A /* VideoRecorderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000069 /* VideoRecorderTests.swift */; };
 		000000000000000160000015 /* RAW9ProcessorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000077 /* RAW9ProcessorTests.swift */; };
+		000000000000000160000016 /* FaceTrackingSessionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000078 /* FaceTrackingSessionTests.swift */; };
 		00000000000000016000000B /* ViewComponentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000006A /* ViewComponentTests.swift */; };
 		00000000000000016000000C /* WarpPipelineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000006B /* WarpPipelineTests.swift */; };
 		00000000000000016000000D /* ScreenRenderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000006C /* ScreenRenderTests.swift */; };
@@ -99,6 +100,7 @@
 		000000000000000000000068 /* TestFactory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestFactory.swift; sourceTree = "<group>"; };
 		000000000000000000000069 /* VideoRecorderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoRecorderTests.swift; sourceTree = "<group>"; };
 		000000000000000000000077 /* RAW9ProcessorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RAW9ProcessorTests.swift; sourceTree = "<group>"; };
+		000000000000000000000078 /* FaceTrackingSessionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceTrackingSessionTests.swift; sourceTree = "<group>"; };
 		00000000000000000000006A /* ViewComponentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewComponentTests.swift; sourceTree = "<group>"; };
 		00000000000000000000006B /* WarpPipelineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WarpPipelineTests.swift; sourceTree = "<group>"; };
 		00000000000000000000006C /* ScreenRenderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenRenderTests.swift; sourceTree = "<group>"; };
@@ -206,6 +208,7 @@
 		000000000000000000000068 /* TestFactory.swift */,
 		000000000000000000000069 /* VideoRecorderTests.swift */,
 		000000000000000000000077 /* RAW9ProcessorTests.swift */,
+		000000000000000000000078 /* FaceTrackingSessionTests.swift */,
 		00000000000000000000006A /* ViewComponentTests.swift */,
 		00000000000000000000006B /* WarpPipelineTests.swift */,
 		00000000000000000000006C /* ScreenRenderTests.swift */,
@@ -428,6 +431,7 @@
 		000000000000000160000006 /* FilterPipelineTests.swift in Sources */,
 		00000000000000016000000A /* VideoRecorderTests.swift in Sources */,
 		000000000000000160000015 /* RAW9ProcessorTests.swift in Sources */,
+		000000000000000160000016 /* FaceTrackingSessionTests.swift in Sources */,
 		000000000000000160000007 /* ReferencePhotoStoreTests.swift in Sources */,
 		000000000000000160000003 /* FaceBlendRendererTests.swift in Sources */,
 		00000000000000016000000C /* WarpPipelineTests.swift in Sources */,
