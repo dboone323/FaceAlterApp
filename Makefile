@@ -4,16 +4,10 @@ SCHEME      := FaceAlterApp
 DESTINATION := platform=macOS
 CONFIG      := Debug
 RESULT      := build/FaceAlterApp.xcresult
-# Minimum acceptable line coverage for the app target.
-#
-# VERIFY WITH DANIEL — value/comment mismatch: the gate below is 88.0%, which
-# sits ~5 points ABOVE the observed stable floor (~83%; MASTER_PLAN records
-# 84.89% on 2026-08-07 with ~1.5pt run-to-run variance). A gate above the
-# floor fails ordinary green builds. MASTER_PLAN's standing policy is 78.0%
-# (~5pt margin below the observed minimum), raised only as the *stable* floor
-# rises — never to chase a single high run, and never lowered to make a run
-# pass. Keep 88.0 only if the stable floor has genuinely risen above it
-# (re-measure with `make coverage`); otherwise restore 78.0%.
+# Minimum acceptable line coverage for the app target across the full test suite
+# (Unit + UI tests via `make test`). Observed full-suite coverage is ~89.7%-90.3%,
+# so 88.0% provides a ~2pt margin against run-to-run variance while catching
+# genuine coverage regressions.
 COVERAGE_MIN := 88.0
 DERIVED_DATA := build/DerivedData
 

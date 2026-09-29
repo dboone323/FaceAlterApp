@@ -205,6 +205,11 @@ final class FacePresetTests: XCTestCase {
         XCTAssertEqual(store.activePreset, .female)
         XCTAssertNotNil(store.image)
         XCTAssertEqual(store.references.count, 1)
+
+        // Deselecting preset back to .none clears activePreset while preserving reference image
+        store.applyPreset(.none)
+        XCTAssertEqual(store.activePreset, .none)
+        XCTAssertNotNil(store.image, "Deselecting preset should preserve the reference image")
     }
 
     // MARK: - End-to-End Preset Warp Composition

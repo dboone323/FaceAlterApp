@@ -154,6 +154,7 @@ final class ReferencePhotoStore: ObservableObject {
         references.append(newRef)
         evictExcessReferences(currentYaw: yaw)
 
+        self.activePreset = .none
         self.image = img
         self.faceRect = rect
         self.landmarks = imageLandmarks

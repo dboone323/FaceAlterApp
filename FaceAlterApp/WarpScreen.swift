@@ -232,13 +232,8 @@ struct WarpScreen: View {
                         Text("Presets")
                             .font(.caption)
                             .foregroundColor(.secondary)
-                        PresetCarouselView(selectedPreset: $selectedPreset) { preset in
-                            if preset != .none {
-                                referencePhotoStore.applyPreset(preset)
-                            }
-                            Task { await updateBlend() }
-                        }
-                        .accessibilityIdentifier(UIElementID.Warp.presetStrip)
+                        PresetCarouselView(selectedPreset: $selectedPreset)
+                            .accessibilityIdentifier(UIElementID.Warp.presetStrip)
                     }
 
                     Picker("Filter", selection: $selectedFilter) {
@@ -381,7 +376,9 @@ struct WarpScreen: View {
             return Alert(title: Text("Error"), message: Text("Unknown error"))
         }
         .task {
-            if selectedPreset != .none {
+            if selectedPreset == .none && referencePhotoStore.activePreset != .none {
+                selectedPreset = referencePhotoStore.activePreset
+            } else if selectedPreset != .none {
                 referencePhotoStore.applyPreset(selectedPreset)
             }
             await updateBlend()
@@ -390,9 +387,7 @@ struct WarpScreen: View {
             Task { await updateBlend() }
         }
         .onChange(of: selectedPreset) {
-            if selectedPreset != .none {
-                referencePhotoStore.applyPreset(selectedPreset)
-            }
+            referencePhotoStore.applyPreset(selectedPreset)
             Task { await updateBlend() }
         }
         .onChange(of: landmarkDetector.landmarkPoints) {

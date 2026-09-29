@@ -96,9 +96,7 @@ struct ContentView: View {
                                 .padding(.horizontal, 4)
 
                             PresetCarouselView(selectedPreset: $selectedPreset) { preset in
-                                if preset != .none {
-                                    referencePhotoStore.applyPreset(preset)
-                                }
+                                referencePhotoStore.applyPreset(preset)
                             }
                             .accessibilityIdentifier(UIElementID.Main.presetStrip)
                         }
