@@ -31,12 +31,59 @@ enum PerspectiveMeshRenderer {
         var depth: Float            // mean camera depth (for painter's sort)
     }
 
+    /// Caches the decoded reference-texture bytes across frames. `makeFaceShell`
+    /// used to re-decode the entire reference image into RGBA *every frame* even
+    /// though the reference is static. The cache is keyed on object identity
+    /// (`===`): the caller-supplied `textureCacheKey` when given (stable across
+    /// frames, e.g. the source `NSImage`), otherwise the `CGImage` itself. A key
+    /// change (new reference photo) decodes once and then hits.
+    ///
+    /// `NSLock` guards the mutable state so concurrent renders can't race; the
+    /// class is `@unchecked Sendable` because the lock owns the invariant, and a
+    /// `static let` keeps this sound under Swift 6 strict concurrency.
+    private final class ReferenceTextureCache: @unchecked Sendable {
+        private let lock = NSLock()
+        private weak var key: AnyObject?
+        private var width: Int = 0
+        private var height: Int = 0
+        private var bytes: [UInt8] = []
+
+        /// The cached decode for `key` matching `width` x `height`, or `nil` on a miss.
+        func cachedBytes(for key: AnyObject, width: Int, height: Int) -> [UInt8]? {
+            lock.lock()
+            defer { lock.unlock() }
+            guard let current = self.key,
+                  current === key,
+                  self.width == width,
+                  self.height == height,
+                  self.bytes.count == width * height * 4 else { return nil }
+            return bytes
+        }
+
+        func store(_ bytes: [UInt8], for key: AnyObject, width: Int, height: Int) {
+            lock.lock()
+            defer { lock.unlock() }
+            self.key = key
+            self.width = width
+            self.height = height
+            self.bytes = bytes
+        }
+    }
+
+    private static let referenceTextureCache = ReferenceTextureCache()
+
     /// Renders the face mesh (and optional mouth interior) to a full-frame RGBA.
+    ///
+    /// - Parameter textureCacheKey: optional stable identity for the reference
+    ///   texture (e.g. the source `NSImage`). When the same key is passed across
+    ///   frames, the decoded reference bytes are reused instead of re-decoded.
+    ///   Defaults to `nil`, in which case the `CGImage` instance itself is the key.
     static func render(model: Face3DModel,
                        reference: CGImage,
                        pose: Face3DModel.Pose,
                        size: CGSize,
-                       expression: Face3DModel.Expression = Face3DModel.Expression()) -> CGImage? {
+                       expression: Face3DModel.Expression = Face3DModel.Expression(),
+                       textureCacheKey: AnyObject? = nil) -> CGImage? {
         let width = max(1, Int(size.width))
         let height = max(1, Int(size.height))
 
@@ -48,7 +95,8 @@ enum PerspectiveMeshRenderer {
         guard facePts.count == model.vertices.count else { return nil }
         let faceShade = Face3DModel.skinShade(vertices: model.vertices, triangles: model.triangles)
         guard let faceShell = makeFaceShell(pts: facePts, uv: model.uvs, shade: faceShade,
-                                            model: model, reference: reference) else { return nil }
+                                            model: model, reference: reference,
+                                            cacheKey: textureCacheKey) else { return nil }
         shells.append(faceShell)
 
         // Mouth-interior shell: only when meaningfully open. It sits behind the
@@ -96,15 +144,27 @@ enum PerspectiveMeshRenderer {
     // MARK: - Shell builders
 
     private static func makeFaceShell(pts: [CGPoint], uv: [CGPoint], shade: [Float],
-                                       model: Face3DModel, reference: CGImage) -> Shell? {
+                                       model: Face3DModel, reference: CGImage,
+                                       cacheKey: AnyObject? = nil) -> Shell? {
         let refW = reference.width, refH = reference.height
         guard refW > 0, refH > 0 else { return nil }
-        var refPixels = [UInt8](repeating: 0, count: refW * refH * 4)
-        let cs = CGColorSpaceCreateDeviceRGB()
-        guard let ctx = CGContext(data: &refPixels, width: refW, height: refH,
-                                  bitsPerComponent: 8, bytesPerRow: refW * 4, space: cs,
-                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        ctx.draw(reference, in: CGRect(x: 0, y: 0, width: refW, height: refH))
+        // The reference texture is static across frames: reuse the decoded
+        // bytes when the cache key matches instead of re-decoding every frame.
+        // A miss (first frame, or a new reference photo) decodes and stores.
+        let key: AnyObject = cacheKey ?? reference
+        let refPixels: [UInt8]
+        if let cached = referenceTextureCache.cachedBytes(for: key, width: refW, height: refH) {
+            refPixels = cached
+        } else {
+            var decoded = [UInt8](repeating: 0, count: refW * refH * 4)
+            let cs = CGColorSpaceCreateDeviceRGB()
+            guard let ctx = CGContext(data: &decoded, width: refW, height: refH,
+                                      bitsPerComponent: 8, bytesPerRow: refW * 4, space: cs,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+            ctx.draw(reference, in: CGRect(x: 0, y: 0, width: refW, height: refH))
+            referenceTextureCache.store(decoded, for: key, width: refW, height: refH)
+            refPixels = decoded
+        }
         let uvPx: [CGPoint] = uv.map { uvp in
             CGPoint(x: uvp.x * CGFloat(refW), y: (1 - uvp.y) * CGFloat(refH))
         }

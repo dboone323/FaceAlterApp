@@ -16,7 +16,7 @@ import Vision
 struct LandmarkOverlay: View {
     let points: [CGPoint]
     var observation: VNFaceObservation? = nil
-    static let accessibilityIdentifier = "landmarkOverlay"
+    static let accessibilityIdentifier = UIElementID.Overlays.landmarkOverlay
 
     var body: some View {
         GeometryReader { proxy in

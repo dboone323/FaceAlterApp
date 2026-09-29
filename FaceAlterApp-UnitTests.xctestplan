@@ -1,0 +1,42 @@
+{
+  "configurations" : [
+    {
+      "id" : "E2B7A75C-6239-44F0-A03C-726A284451DF",
+      "name" : "Default Configuration",
+      "options" : {
+        "environmentVariableEntries" : [
+          {
+            "enabled" : true,
+            "key" : "FACEALTER_TEST_MODE",
+            "value" : "1"
+          }
+        ]
+      }
+    }
+  ],
+  "defaultOptions" : {
+    "codeCoverage" : {
+      "targets" : [
+        {
+          "containerPath" : "container:FaceAlterApp.xcodeproj",
+          "name" : "FaceAlterApp"
+        }
+      ]
+    },
+    "defaultTestExecutionTimeAllowance" : 60,
+    "maximumTestExecutionTimeAllowance" : 120,
+    "testExecutionOrdering" : "random",
+    "testTimeoutsEnabled" : true,
+    "userAttachmentLifetime" : "deleteOnSuccess"
+  },
+  "testTargets" : [
+    {
+      "parallelizable" : false,
+      "target" : {
+        "containerPath" : "container:FaceAlterApp.xcodeproj",
+        "name" : "FaceAlterAppTests"
+      }
+    }
+  ],
+  "version" : 1
+}

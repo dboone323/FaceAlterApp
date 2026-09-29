@@ -14,6 +14,7 @@ public actor VideoRecorder {
     private var pixelBufferReceiver: AVAssetWriterInput.PixelBufferReceiver?
     private var isRecording = false
     private var startTime: CMTime?
+    private var lastAppendedTime: CMTime = .invalid
     /// Even-aligned output dimensions fixed at `start(...)`. Every appended
     /// frame is rendered INTO a buffer of exactly this size so the pixel
     /// buffers always match the receiver's creation attributes (feeding e.g.
@@ -41,8 +42,16 @@ public actor VideoRecorder {
             return
         }
 
+        guard size.width.isFinite, size.height.isFinite else {
+            AppLogger.logError(AppLogger.recording, category: "initialization", message: "Non-finite recording size: \(size.width)x\(size.height)")
+            return
+        }
         let width = Int(size.width) & ~1
         let height = Int(size.height) & ~1
+        guard width >= 2, height >= 2 else {
+            AppLogger.logError(AppLogger.recording, category: "initialization", message: "Invalid recording dimensions: \(width)x\(height)")
+            return
+        }
 
         let settings: [String: Any] = [
             AVVideoCodecKey: AVVideoCodecType.h264,
@@ -74,31 +83,51 @@ public actor VideoRecorder {
         self.pixelBufferReceiver = receiver
         self.isRecording = true
         self.startTime = nil
+        self.lastAppendedTime = .invalid
+        self.frameCount = 0
         self.outputWidth = width
         self.outputHeight = height
         AppLogger.recording.debug("Video recording started")
     }
 
-    public func append(image: CGImage, at time: CMTime) async {
-        guard isRecording, let receiver = pixelBufferReceiver else { return }
+    private var frameCount: Int64 = 0
 
-        let actualTime: CMTime
-        if let start = startTime {
-            actualTime = time - start
+    /// Appends a frame at the caller-supplied `time`. The first frame's time
+    /// anchors the session (timestamps are rebased to start at zero) and each
+    /// frame is clamped to a monotonically increasing timeline, since
+    /// AVAssetWriter rejects out-of-order presentation timestamps.
+    public func append(image: CGImage, at time: CMTime) async {
+        guard isRecording,
+              let writer = assetWriter,
+              writer.status == .writing,
+              let receiver = pixelBufferReceiver else { return }
+
+        // Compute monotonic presentation timestamp before suspension to eliminate actor re-entrancy races
+        let anchor: CMTime
+        if let s = startTime {
+            anchor = s
         } else {
+            anchor = time
             startTime = time
-            actualTime = .zero
         }
+        var presentationTime = CMTimeSubtract(time, anchor)
+        if lastAppendedTime.isValid, presentationTime <= lastAppendedTime {
+            presentationTime = CMTimeAdd(lastAppendedTime, CMTime(value: 1, timescale: 600))
+        }
+        lastAppendedTime = presentationTime
+        frameCount += 1
 
         guard let pixelBuffer = createPixelBuffer(from: image) else {
             AppLogger.logWarning(AppLogger.recording, message: "Failed to create pixel buffer for frame")
             return
         }
 
-        // The async append suspends until the writer is ready, so there is no
-        // `isReadyForMoreMediaData` poll and no silently-dropped frame.
+        guard isRecording,
+              let currentWriter = assetWriter,
+              currentWriter.status == .writing else { return }
+
         do {
-            try await receiver.append(pixelBuffer, with: actualTime)
+            try await receiver.append(pixelBuffer, with: presentationTime)
         } catch {
             AppLogger.logError(AppLogger.recording, category: "append", message: "Failed to append frame", error: error)
         }
@@ -107,8 +136,11 @@ public actor VideoRecorder {
     public func stop() async {
         guard isRecording, let writer = assetWriter else { return }
         isRecording = false
-        pixelBufferReceiver?.finish()
-        await writer.finishWriting()
+        lastAppendedTime = .invalid
+        if writer.status == .writing {
+            pixelBufferReceiver?.finish()
+            await writer.finishWriting()
+        }
         if let error = writer.error {
             AppLogger.logError(AppLogger.recording, category: "finalization", message: "Error finishing write session", error: error)
         } else {

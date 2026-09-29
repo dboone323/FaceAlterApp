@@ -19,7 +19,8 @@ public enum TPSWarpError: Error {
     case solverFailed
 }
 
-public struct TPSWarp {
+/// Stateless TPS solver: no stored properties, so `Sendable` is trivially sound.
+public struct TPSWarp: Sendable {
     public static func computeParameters(from sourcePoints: [CGPoint], to destinationPoints: [CGPoint]) throws -> TPSWarpParameters {
         guard sourcePoints.count == destinationPoints.count, sourcePoints.count >= 3 else {
             throw TPSWarpError.insufficientPoints

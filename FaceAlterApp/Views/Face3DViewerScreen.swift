@@ -13,6 +13,15 @@ struct Face3DViewerScreen: View {
 
     @State private var exportMessage: (title: String, message: String)? = nil
     @State private var showExportAlert = false
+    /// Scene + model cache: makeScene() rebuilds the vertex/normal/UV buffers
+    /// and recomputes vertexNormals on every call, so calling it from body
+    /// rebuilt everything on EVERY body evaluation. The scene is now built
+    /// once per reference (image identity + detected face rect) and cached;
+    /// refreshSceneCache() also memoizes the fitted model so the export path
+    /// reuses it instead of calling fittedModel() a second time.
+    @State private var cachedScene: SCNScene? = nil
+    @State private var cachedModel: Face3DModel? = nil
+    @State private var sceneCacheKey: String? = nil
 
     var body: some View {
         VStack(spacing: 0) {
@@ -24,11 +33,13 @@ struct Face3DViewerScreen: View {
                 }
                 .buttonStyle(.bordered)
                 .accessibilityLabel("Close 3D Viewer")
+                .accessibilityIdentifier(UIElementID.Viewer3D.closeButton)
 
                 Spacer()
 
                 Text("3D Face Model")
                     .font(.headline)
+                    .accessibilityIdentifier(UIElementID.Viewer3D.titleLabel)
 
                 Spacer()
 
@@ -41,10 +52,11 @@ struct Face3DViewerScreen: View {
                 .disabled(referencePhotoStore.image == nil)
                 .accessibilityLabel("Export 3D Model")
                 .accessibilityHint("Exports the fitted face mesh and texture as a glTF file")
+                .accessibilityIdentifier(UIElementID.Viewer3D.exportButton)
             }
             .padding()
 
-            if let scene = makeScene() {
+            if let scene = cachedScene {
                 SceneView(scene: scene,
                           options: [.allowsCameraControl, .autoenablesDefaultLighting])
                     .accessibilityLabel("3D face mesh viewer")
@@ -69,6 +81,8 @@ struct Face3DViewerScreen: View {
             }
             return Alert(title: Text("Export"), message: Text("Unknown result"))
         }
+        .onAppear { refreshSceneCache() }
+        .onChange(of: referenceFingerprint) { refreshSceneCache() }
     }
 
     // MARK: - Fitted mesh
@@ -87,10 +101,39 @@ struct Face3DViewerScreen: View {
         return Face3DModel.make(faceRect: rect)
     }
 
+    /// Fingerprint of everything the scene depends on: the reference image
+    /// instance (identity, not pixels) plus the detected face rect. It only
+    /// changes when the reference actually changes, so per-frame body
+    /// re-evaluations (e.g. from landmark updates) don't rebuild the scene.
+    private var referenceFingerprint: String {
+        let imageID = referencePhotoStore.image.map { String(ObjectIdentifier($0).hashValue) } ?? "none"
+        if let r = referencePhotoStore.faceRect {
+            return "\(imageID)|\(r.minX),\(r.minY),\(r.width),\(r.height)"
+        }
+        return "\(imageID)|default"
+    }
+
+    /// Rebuilds the cached scene (and fitted model) only when the reference
+    /// fingerprint changed since the last build. Called from onAppear /
+    /// onChange -- never from body, since mutating @State during body
+    /// evaluation would re-trigger evaluation.
+    private func refreshSceneCache() {
+        let key = referenceFingerprint
+        guard key != sceneCacheKey else { return }
+        sceneCacheKey = key
+        guard let model = fittedModel() else {
+            cachedModel = nil
+            cachedScene = nil
+            return
+        }
+        cachedModel = model
+        cachedScene = buildScene(from: model)
+    }
+
     /// Builds the SceneKit scene: SCNGeometry straight from the model's real
     /// vertex/normal/UV/triangle buffers, textured with the reference photo.
-    private func makeScene() -> SCNScene? {
-        guard let model = fittedModel(), let image = referencePhotoStore.image else { return nil }
+    private func buildScene(from model: Face3DModel) -> SCNScene? {
+        guard let image = referencePhotoStore.image else { return nil }
 
         let vertices = model.vertices.map { SCNVector3($0.x, $0.y, $0.z) }
         let vertexSource = SCNGeometrySource(vertices: vertices)
@@ -136,7 +179,10 @@ struct Face3DViewerScreen: View {
     /// Exports the fitted mesh + reference texture as a real glTF 2.0 triple
     /// (.gltf JSON, .bin buffers, .png texture) into a user-chosen directory.
     private func exportModel() {
-        guard let model = fittedModel(),
+        // Warm the cache first (e.g. export pressed before onAppear ran), then
+        // reuse the memoized fitted model instead of calling fittedModel() again.
+        refreshSceneCache()
+        guard let model = cachedModel,
               let img = referencePhotoStore.image,
               let texture = img.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
             exportMessage = (title: "Export Failed",

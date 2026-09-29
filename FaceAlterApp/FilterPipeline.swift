@@ -5,7 +5,7 @@ import CoreGraphics
 
 enum FilterType: String, CaseIterable, Identifiable {
     case none = "None"
-    case blur = "Face Blur"
+    case blur = "Blur"
     case warmth = "Warmth"
     case cool = "Cool Tone"
     case contrast = "Contrast Boost"
@@ -17,6 +17,13 @@ enum FilterType: String, CaseIterable, Identifiable {
 }
 
 struct FilterPipeline {
+    /// Shared render context. CIContext compiles its shaders on first use, so
+    /// creating a fresh one per call recompiled on every frame. CIContext is
+    /// thread-safe for rendering and this struct is stateless, so a single
+    /// shared context is sound; `nonisolated(unsafe)` silences the
+    /// strict-concurrency check for the non-Sendable class.
+    private static nonisolated(unsafe) let sharedContext = CIContext()
+
     static func apply(filter: FilterType, to image: NSImage) -> NSImage? {
         guard let tiffData = image.tiffRepresentation,
               let bitmapImage = NSBitmapImageRep(data: tiffData),
@@ -54,11 +61,14 @@ struct FilterPipeline {
                 "inputBrightness": 0.04
             ])
         case .raw9:
+            // Intentionally a no-op: real RAW9 decoding needs the original
+            // file URL (see processedRAW9Image(for:) below), but this function
+            // only receives a decoded NSImage. Wiring a RAW9 path through here
+            // is deferred rather than guessing at a lossy conversion.
             break
         }
 
-        let context = CIContext()
-        guard let outputCG = context.createCGImage(ciImage, from: ciImage.extent) else {
+        guard let outputCG = Self.sharedContext.createCGImage(ciImage, from: ciImage.extent) else {
             return image
         }
 

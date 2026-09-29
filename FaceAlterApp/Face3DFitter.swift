@@ -1,6 +1,6 @@
 import CoreGraphics
 
-/// Fits a `Face3DModel.Pose` (6-DoF) to 2D landmarks via Gauss-Newton.
+/// Fits a `Face3DModel.Pose` (6-DoF) to 2D landmarks via Levenberg–Marquardt.
 ///
 /// This is the same reprojection-error minimization that drives real 3DMM face
 /// fitting, scoped to a small, robust anchor set (eyes, nose, mouth corners)
@@ -23,29 +23,50 @@ struct Face3DFitter {
 
     /// Fits the pose that best maps the canonical anchors onto `observed`.
     /// - Parameters:
-    ///   - observed: 5 observed 2D points (pixels) in the SAME order as `anchors`.
-    ///   - size: image size in pixels (for the projection).
-    ///   - iterations: Gauss-Newton iterations (6 is plenty for convergence).
+    ///   - observed: 5 observed 2D points in the SAME order as `anchors`, in
+    ///     pixels with a top-left raster origin (matching `Face3DModel.project`
+    ///     output). Every coordinate must be finite; non-finite input returns nil.
+    ///   - size: image size in pixels (for the projection). Must be positive
+    ///     and finite.
+    ///   - iterations: Levenberg–Marquardt iterations (default 40 is plenty
+    ///     for convergence; the loop also exits early when a step stops
+    ///     reducing the error).
     /// - Returns: fitted pose, or nil if inputs are malformed.
+    ///
+    /// Initialization and projection assume the fixed camera in
+    /// `Face3DModel.project` (`f = 1.5`, `dist = 3.0`): x shifts scale with
+    /// the image *width*, y shifts with the image *height*.
     static func fit(observed: [CGPoint], size: CGSize, iterations: Int = 40) -> Face3DModel.Pose? {
         guard observed.count == anchors.count else { return nil }
+        // Non-finite observations (NaN/Inf from a broken detector) would
+        // poison the centroid, the Jacobian, and every subsequent solve.
+        for p in observed {
+            guard p.x.isFinite, p.y.isFinite else { return nil }
+        }
+        guard size.width.isFinite, size.height.isFinite, size.width > 0, size.height > 0 else { return nil }
 
         var pose = Face3DModel.Pose()
         // Initialize translation/scale from the centroid + spread of observations
         // so the solver starts close. The projection maps a normalized unit to
-        // ~f/dist * 0.5 * h pixels, so invert that factor here (a naive span/h
-        // init is ~5x too small and makes the solver diverge).
+        // ~f/dist * 0.5 * extent pixels, so invert that factor here (a naive
+        // span/h init is ~5x too small and makes the solver diverge).
         let cx = observed.map { $0.x }.reduce(0, +) / CGFloat(observed.count)
         let cy = observed.map { $0.y }.reduce(0, +) / CGFloat(observed.count)
         let span = observed.map { hypot($0.x - cx, $0.y - cy) }.reduce(0, +) / CGFloat(observed.count)
         let h = Float(size.height)
         let w = Float(size.width)
-        let projFactor = (1.5 / 3.0) * 0.5 * h        // f/dist * 0.5h
-        // Mean canonical anchor radius (~0.5) maps to projFactor*scale pixels.
-        pose.scale = max(0.3, min(2.5, Float(span) / (0.5 * projFactor)))
-        // tx/ty shift the projection by tx * (f/dist) * 0.5h pixels.
-        pose.tx = (Float(cx) - 0.5 * w) / projFactor
-        pose.ty = -(Float(cy) - 0.5 * h) / projFactor   // y negated in projection
+        // x and y are scaled by their OWN pixel extents in `project`
+        // (0.5*w vs 0.5*h), so the seeds need separate factors — using the
+        // height factor for tx mis-seeds horizontal translation on
+        // non-square frames.
+        let projFactorX = (1.5 / 3.0) * 0.5 * w   // f/dist * 0.5w
+        let projFactorY = (1.5 / 3.0) * 0.5 * h   // f/dist * 0.5h
+        // Mean canonical anchor radius (~0.5) maps to projFactorY*scale pixels.
+        pose.scale = max(0.3, min(2.5, Float(span) / (0.5 * projFactorY)))
+        // tx shifts the projection by tx * (f/dist) * 0.5w pixels, ty by
+        // ty * (f/dist) * 0.5h pixels (y negated in projection).
+        pose.tx = (Float(cx) - 0.5 * w) / projFactorX
+        pose.ty = -(Float(cy) - 0.5 * h) / projFactorY   // y negated in projection
 
         // Levenberg-Marquardt over [yaw, pitch, roll, tx, ty, scale]: adaptive
         // damping + only accept steps that reduce reprojection error, so real

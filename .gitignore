@@ -4,6 +4,13 @@ build.log
 DerivedData/
 **/*DerivedData/
 build/
+verification-report.txt
+FaceWarp_*.png
+**/FaceWarp_*.png
+FaceWarp_*.mp4
+**/FaceWarp_*.mp4
+*.xcresult
+**/*.xcresult
 *.xcworkspace
 **/*.xcworkspace/
 xcuserdata/

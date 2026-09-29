@@ -12,6 +12,7 @@ struct ContentView: View {
     @State private var showWarpScreen = false
     @State private var show3DViewer = false
     @State private var selectedStyle: FilterType = .none
+    @State private var selectedPreset: FacePresetType = .none
     @State private var errorAlert: (title: String, message: String)? = nil
     @State private var showErrorAlert = false
 
@@ -19,7 +20,7 @@ struct ContentView: View {
         ZStack {
             CameraView(session: cameraModel.session)
                 .edgesIgnoringSafeArea(.all)
-                .accessibilityIdentifier("mainCameraView")
+                .accessibilityIdentifier(UIElementID.Main.cameraView)
 
             if let styled = landmarkDetector.styledPreviewImage {
                 Image(nsImage: styled)
@@ -27,7 +28,7 @@ struct ContentView: View {
                     .scaledToFill()
                     .edgesIgnoringSafeArea(.all)
                     .allowsHitTesting(false)
-                    .accessibilityIdentifier("styledPreviewImage")
+                    .accessibilityIdentifier(UIElementID.Main.styledPreviewImage)
             }
 
             if let points = landmarkDetector.landmarkPoints {
@@ -81,18 +82,32 @@ struct ContentView: View {
                             }
                             .padding(.horizontal)
                         }
+                        .accessibilityIdentifier(UIElementID.Main.referencePhotoScrollView)
                         .frame(height: 90)
                         .padding(.bottom, 8)
                     }
 
                     VStack(spacing: 12) {
+                        // Presets Strip
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Face Presets")
+                                .font(.caption)
+                                .foregroundColor(.white.opacity(0.85))
+                                .padding(.horizontal, 4)
+
+                            PresetCarouselView(selectedPreset: $selectedPreset) { preset in
+                                referencePhotoStore.applyPreset(preset)
+                            }
+                            .accessibilityIdentifier(UIElementID.Main.presetStrip)
+                        }
+
                         Picker("Style", selection: $selectedStyle) {
                             ForEach(FilterType.allCases) { filter in
                                 Text(filter.displayName).tag(filter)
                             }
                         }
                         .pickerStyle(.segmented)
-                        .accessibilityIdentifier("mainStylePicker")
+                        .accessibilityIdentifier(UIElementID.Main.stylePicker)
 
                         HStack {
                             Button {
@@ -104,7 +119,7 @@ struct ContentView: View {
                             .disabled(landmarkDetector.currentObservation == nil)
                             .accessibilityLabel("Take Reference Photo")
                             .accessibilityHint("Captures a reference photo from the camera feed for facial landmark tracking")
-                            .accessibilityIdentifier("mainTakeReferenceButton")
+                            .accessibilityIdentifier(UIElementID.Main.takeReferenceButton)
 
                             Button {
                                 choosePhoto()
@@ -114,7 +129,7 @@ struct ContentView: View {
                             .buttonStyle(.bordered)
                             .accessibilityLabel("Choose Photo")
                             .accessibilityHint("Select a photo from disk to process for face warping")
-                            .accessibilityIdentifier("mainChoosePhotoButton")
+                            .accessibilityIdentifier(UIElementID.Main.choosePhotoButton)
 
                             Button {
                                 showWarpScreen = true
@@ -125,7 +140,7 @@ struct ContentView: View {
                             .disabled(referencePhotoStore.references.isEmpty)
                             .accessibilityLabel("Start Warp")
                             .accessibilityHint("Apply face warping transformation to the camera feed")
-                            .accessibilityIdentifier("mainWarpButton")
+                            .accessibilityIdentifier(UIElementID.Main.warpButton)
 
                             Button {
                                 show3DViewer = true
@@ -136,7 +151,7 @@ struct ContentView: View {
                             .disabled(referencePhotoStore.references.isEmpty)
                             .accessibilityLabel("View 3D Face Model")
                             .accessibilityHint("Shows the fitted face mesh in a rotatable, zoomable 3D viewer with glTF export")
-                            .accessibilityIdentifier("main3DModelButton")
+                            .accessibilityIdentifier(UIElementID.Main.model3DButton)
                         }
 
                         Button {
@@ -152,7 +167,7 @@ struct ContentView: View {
                         .buttonStyle(.borderedProminent)
                         .accessibilityLabel(landmarkDetector.isRecordingVideo ? "Stop Video Recording" : "Start Video Recording")
                         .accessibilityHint(landmarkDetector.isRecordingVideo ? "Stops recording the video and prompts to save it" : "Starts recording the face warp video")
-                        .accessibilityIdentifier("mainRecordVideoButton")
+                        .accessibilityIdentifier(UIElementID.Main.recordVideoButton)
 
                         Button {
                             applyCurrentStyle()
@@ -163,7 +178,7 @@ struct ContentView: View {
                         .disabled(selectedStyle == .none)
                         .accessibilityLabel("Apply Style Filter")
                         .accessibilityHint("Applies the currently selected filter style as a live effect over the camera preview")
-                        .accessibilityIdentifier("mainApplyStyleButton")
+                        .accessibilityIdentifier(UIElementID.Main.applyStyleButton)
                     }
                     .padding()
                 }
@@ -199,6 +214,12 @@ struct ContentView: View {
                 }
             }
             #endif
+        }
+        .onDisappear {
+            // The capture session was never stopped, so the camera stayed hot
+            // for the app's whole lifetime. CameraModel exposes no stop()
+            // method of its own, so the session is stopped directly here.
+            cameraModel.session.stopRunning()
         }
     }
 
@@ -283,6 +304,12 @@ struct ContentView: View {
         if landmarkDetector.isRecordingVideo {
             Task {
                 await landmarkDetector.stopVideoRecording()
+                #if DEBUG
+                if UserDefaults.standard.string(forKey: "testPhoto") != nil {
+                    // UI tests run headless without interactive file panels
+                    return
+                }
+                #endif
                 if let url = landmarkDetector.savedVideoURL {
                     await MainActor.run {
                         saveRecordedVideoPrompt(from: url)
@@ -298,6 +325,12 @@ struct ContentView: View {
     }
 
     private func saveRecordedVideoPrompt(from tempURL: URL) {
+        #if DEBUG
+        if UserDefaults.standard.string(forKey: "testPhoto") != nil {
+            // UI tests run headless without interactive file panels
+            return
+        }
+        #endif
         let savePanel = NSSavePanel()
         savePanel.allowedContentTypes = [.mpeg4Movie]
         savePanel.nameFieldStringValue = "FaceWarp_\(Int(Date().timeIntervalSince1970)).mp4"
