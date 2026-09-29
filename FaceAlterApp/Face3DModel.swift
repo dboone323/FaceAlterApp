@@ -365,13 +365,19 @@ struct Face3DModel {
                     tris.append(contentsOf: [i, k, j, j, k, l])
                 }
             }
-            return MouthInterior(vertices: verts, uvs: uv, triangles: tris, texture: interiorTexture())
+            return MouthInterior(vertices: verts, uvs: uv, triangles: tris, texture: cachedInteriorTexture)
         }
 
         /// Procedural interior texture mapping a realistic open mouth: a thin
         /// upper-teeth row at the very top, upper gum, a mostly DARK oral cavity,
         /// and a pink tongue at the bottom. UV v=0 top (teeth) .. v=1 bottom (tongue).
-        private static func interiorTexture() -> CGImage {
+        ///
+        /// The content is fully deterministic (fixed 64x48, no parameters), so it
+        /// is built once and cached instead of being rebuilt on every
+        /// `make(open:)` call. If CoreGraphics ever refuses the fixed parameters
+        /// (practically unreachable), it degrades to a 1x1 white image rather
+        /// than trapping, keeping the mouth shell renderable.
+        private nonisolated(unsafe) static let cachedInteriorTexture: CGImage = {
             let w = 64, h = 48
             var px = [UInt8](repeating: 0, count: w * h * 4)
             for y in 0..<h {
@@ -403,23 +409,36 @@ struct Face3DModel {
                 }
             }
             let cs = CGColorSpaceCreateDeviceRGB()
-            let prov = CGDataProvider(data: Data(bytes: px, count: px.count) as CFData)!
-            return CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32,
-                           bytesPerRow: w * 4, space: cs,
-                           bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
-                           provider: prov, decode: nil, shouldInterpolate: true, intent: .defaultIntent)!
-        }
+            let bitmapInfo = CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue)
+            if let prov = CGDataProvider(data: Data(bytes: px, count: px.count) as CFData),
+               let img = CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32,
+                                 bytesPerRow: w * 4, space: cs, bitmapInfo: bitmapInfo,
+                                 provider: prov, decode: nil, shouldInterpolate: true,
+                                 intent: .defaultIntent) {
+                return img
+            }
+            // Graceful degradation (see doc comment): a blank texture instead of a trap.
+            let white = Data([UInt8(255), 255, 255, 255]) as CFData
+            if let prov = CGDataProvider(data: white),
+               let img = CGImage(width: 1, height: 1, bitsPerComponent: 8, bitsPerPixel: 32,
+                                 bytesPerRow: 4, space: cs, bitmapInfo: bitmapInfo,
+                                 provider: prov, decode: nil, shouldInterpolate: true,
+                                 intent: .defaultIntent) {
+                return img
+            }
+            fatalError("CoreGraphics could not create even a 1x1 image")
+        }()
     }
 
     /// Projects the mouth-interior shell (used by the renderer when open).
     func projectInterior(_ mi: MouthInterior, pose: Pose, size: CGSize,
                          expression: Expression) -> [CGPoint] {
-        projectedShell(mi.vertices, uvs: mi.uvs, tris: mi.triangles, pose: pose, size: size, expression: expression)
+        projectedShell(mi.vertices, pose: pose, size: size, expression: expression)
     }
 
     /// Generic shell projector (interior or future shells) reusing the same pinhole
     /// math, so the interior and the front face share one camera/painter's pass.
-    private func projectedShell(_ vlist: [Vertex3D], uvs: [CGPoint], tris: [UInt16],
+    private func projectedShell(_ vlist: [Vertex3D],
                                 pose: Pose, size: CGSize, expression: Expression,
                                 f: Float = 1.5, dist: Float = 3.0) -> [CGPoint] {
         let cs = cos(pose.yaw), sn = sin(pose.yaw)
@@ -564,8 +583,23 @@ enum FaceModelExporter {
         let binURL = gltfURL.deletingLastPathComponent().appendingPathComponent(binName)
         let bin = try Data(contentsOf: binURL)
 
-        // POSITION (accessor 0), NORMAL (1), TEXCOORD_0 (2).
-        let posView = bufferViews[0], normView = bufferViews[1], uvView = bufferViews[2], idxView = bufferViews[3]
+        // Resolve each accessor's bufferView through the accessor's own
+        // "bufferView" index instead of assuming the bufferViews array order
+        // matches the accessor order (valid glTF makes no such guarantee).
+        // POSITION = accessor 0, NORMAL = 1, TEXCOORD_0 = 2, indices = 3.
+        func bufferView(forAccessor index: Int) -> [String: Any]? {
+            guard index < accessors.count,
+                  let viewIndex = accessors[index]["bufferView"] as? Int,
+                  viewIndex >= 0, viewIndex < bufferViews.count else { return nil }
+            return bufferViews[viewIndex]
+        }
+        guard accessors.count >= 4,
+              let posView = bufferView(forAccessor: 0),
+              let normView = bufferView(forAccessor: 1),
+              let uvView = bufferView(forAccessor: 2),
+              let idxView = bufferView(forAccessor: 3) else {
+            throw ExportError.malformed
+        }
         // glTF accessor "count" is the number of *vertices* (elements), not
         // floats. VEC3 => 3 floats/vertex, VEC2 => 2, SCALAR => 1.
         let posCount = (accessors[0]["count"] as? Int ?? 0) * 3
@@ -622,17 +656,24 @@ enum FaceModelExporter {
     }
     private static func floats(from bin: Data, byteOffset: Any?, count: Any?) -> [Float] {
         let off = (byteOffset as? Int) ?? 0
-        let n = (count as? Int) ?? 0
-        let end = min(off + n * 4, bin.count)
-        guard end > off else { return [] }
+        let requested = (count as? Int) ?? 0
+        // Clamp to the bytes actually present: a truncated .bin yields a short
+        // array, never an out-of-bounds read past the buffer end.
+        guard off >= 0, requested > 0, off < bin.count else { return [] }
+        let available = (bin.count - off) / MemoryLayout<Float>.size
+        let n = min(requested, available)
+        guard n > 0 else { return [] }
         return Array(UnsafeBufferPointer(start: (bin as NSData).bytes.advanced(by: off).bindMemory(to: Float.self, capacity: n),
                                          count: n))
     }
     private static func ints(from bin: Data, byteOffset: Any?, count: Any?) -> [Int] {
         let off = (byteOffset as? Int) ?? 0
-        let n = (count as? Int) ?? 0
-        let end = min(off + n * 4, bin.count)
-        guard end > off else { return [] }
+        let requested = (count as? Int) ?? 0
+        // Same truncation clamp as floats(from:), with UInt32's element size.
+        guard off >= 0, requested > 0, off < bin.count else { return [] }
+        let available = (bin.count - off) / MemoryLayout<UInt32>.size
+        let n = min(requested, available)
+        guard n > 0 else { return [] }
         let u = Array(UnsafeBufferPointer(start: (bin as NSData).bytes.advanced(by: off).bindMemory(to: UInt32.self, capacity: n),
                                           count: n))
         return u.map { Int($0) }

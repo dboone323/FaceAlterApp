@@ -55,7 +55,11 @@ enum FaceBlendRenderer {
             break
         }
 
-        let maskCG = featheredFaceMask(size: size, faceRect: faceRect, featherPoints: settings.edgeFeather, innerLips: innerLips)
+        guard let maskCG = featheredFaceMask(size: size, faceRect: faceRect, featherPoints: settings.edgeFeather, innerLips: innerLips) else {
+            // No mask could be built — return the base frame unmodified rather
+            // than blending with a corrupt mask or crashing.
+            return base
+        }
         var maskCI = CIImage(cgImage: maskCG)
 
         if let segCG = settings.segmentationMask {
@@ -68,14 +72,17 @@ enum FaceBlendRenderer {
             maskCI = clipped
         }
 
-        let ringCG = borderRingMask(size: size, faceRect: faceRect, featherPoints: settings.edgeFeather)
-        let ringCI = CIImage(cgImage: ringCG)
-
-        let corrected = colorCorrected(overlayCI,
+        let corrected: CIImage
+        if let ringCG = borderRingMask(size: size, faceRect: faceRect, featherPoints: settings.edgeFeather) {
+            corrected = colorCorrected(overlayCI,
                                        relativeTo: baseCI,
                                        targetRect: faceRect,
-                                       borderMask: ringCI,
+                                       borderMask: CIImage(cgImage: ringCG),
                                        settings: settings)
+        } else {
+            // No ring mask — skip color correction rather than crashing.
+            corrected = overlayCI
+        }
 
         if settings.strength < 0.999 {
             maskCI = maskCI.applyingFilter("CIColorMatrix",
@@ -131,15 +138,20 @@ enum FaceBlendRenderer {
                                                     "inputBackgroundImage": background,
                                                     "inputMaskImage": scaledMask
                                                   ])
-            let faceMaskCG = featheredFaceMask(size: size, faceRect: faceRect, featherPoints: settings.edgeFeather, innerLips: innerLips)
-            let faceMaskCI = CIImage(cgImage: faceMaskCG)
-            let pixelFace = overlay.applyingFilter("CIColorMatrix",
-                                                    parameters: ["inputAVector": CIVector(x: 0, y: 0, z: 0, w: settings.strength)])
-            composite = pixelFace.applyingFilter("CIBlendWithMask",
-                                                  parameters: [
-                                                    "inputBackgroundImage": personLayer,
-                                                    "inputMaskImage": faceMaskCI
-                                                  ])
+            if let faceMaskCG = featheredFaceMask(size: size, faceRect: faceRect, featherPoints: settings.edgeFeather, innerLips: innerLips) {
+                let faceMaskCI = CIImage(cgImage: faceMaskCG)
+                let pixelFace = overlay.applyingFilter("CIColorMatrix",
+                                                        parameters: ["inputAVector": CIVector(x: 0, y: 0, z: 0, w: settings.strength)])
+                composite = pixelFace.applyingFilter("CIBlendWithMask",
+                                                      parameters: [
+                                                        "inputBackgroundImage": personLayer,
+                                                        "inputMaskImage": faceMaskCI
+                                                      ])
+            } else {
+                // No face mask — keep the person/blurred-background composite
+                // without the face overlay rather than crashing.
+                composite = personLayer
+            }
         case .isolateSubject:
             composite = base.applyingFilter("CIBlendWithMask",
                                             parameters: [
@@ -159,7 +171,7 @@ enum FaceBlendRenderer {
     private static func featheredFaceMask(size: CGSize,
                                           faceRect: CGRect,
                                           featherPoints: CGFloat,
-                                          innerLips: [CGPoint]? = nil) -> CGImage {
+                                          innerLips: [CGPoint]? = nil) -> CGImage? {
         let width = max(1, Int(size.width))
         let height = max(1, Int(size.height))
         let colorSpace = CGColorSpaceCreateDeviceGray()
@@ -170,8 +182,14 @@ enum FaceBlendRenderer {
                                       bytesPerRow: width,
                                       space: colorSpace,
                                       bitmapInfo: CGImageAlphaInfo.none.rawValue) else {
-            let provider = CGDataProvider(data: Data(repeating: 0, count: width * height) as CFData)!
-            return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: width, space: colorSpace, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue), provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)!
+            // Degrade: no drawing context — fall back to a zero (fully
+            // transparent) mask instead of crashing. If even that can't be
+            // built, return nil so the caller shows the base image unmodified.
+            guard let provider = CGDataProvider(data: Data(repeating: 0, count: width * height) as CFData),
+                  let blank = CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: width, space: colorSpace, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue), provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent) else {
+                return nil
+            }
+            return blank
         }
 
         context.setFillColor(red: 0, green: 0, blue: 0, alpha: 1)
@@ -193,13 +211,13 @@ enum FaceBlendRenderer {
             context.fillPath()
         }
 
-        let maskImage = context.makeImage()!
+        guard let maskImage = context.makeImage() else { return nil }
         return boxBlur(cgImage: maskImage, radius: max(1, Int(featherPoints)))
     }
 
     private static func borderRingMask(size: CGSize,
                                        faceRect: CGRect,
-                                       featherPoints: CGFloat) -> CGImage {
+                                       featherPoints: CGFloat) -> CGImage? {
         let width = max(1, Int(size.width))
         let height = max(1, Int(size.height))
         let colorSpace = CGColorSpaceCreateDeviceGray()
@@ -210,8 +228,14 @@ enum FaceBlendRenderer {
                                       bytesPerRow: width,
                                       space: colorSpace,
                                       bitmapInfo: CGImageAlphaInfo.none.rawValue) else {
-            let provider = CGDataProvider(data: Data(repeating: 0, count: width * height) as CFData)!
-            return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: width, space: colorSpace, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue), provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)!
+            // Degrade: no drawing context — fall back to a zero (fully
+            // transparent) ring instead of crashing. If even that can't be
+            // built, return nil so the caller skips color correction.
+            guard let provider = CGDataProvider(data: Data(repeating: 0, count: width * height) as CFData),
+                  let blank = CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: width, space: colorSpace, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue), provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent) else {
+                return nil
+            }
+            return blank
         }
 
         context.setFillColor(red: 0, green: 0, blue: 0, alpha: 1)
@@ -225,7 +249,7 @@ enum FaceBlendRenderer {
         context.setFillColor(red: 0, green: 0, blue: 0, alpha: 1)
         context.fillEllipse(in: innerRect)
 
-        let ringImage = context.makeImage()!
+        guard let ringImage = context.makeImage() else { return nil }
         return boxBlur(cgImage: ringImage, radius: max(1, Int(featherPoints * 0.5)))
     }
 
@@ -362,7 +386,7 @@ enum FaceBlendRenderer {
             return cgImage
         }
 
-        let filter = CIFilter(name: "CIGaussianBlur")!
+        guard let filter = CIFilter(name: "CIGaussianBlur") else { return cgImage }
         filter.setValue(CIImage(cgImage: cgImage), forKey: kCIInputImageKey)
         filter.setValue(radius, forKey: kCIInputRadiusKey)
 

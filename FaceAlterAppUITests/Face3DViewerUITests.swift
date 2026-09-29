@@ -2,16 +2,9 @@ import XCTest
 
 /// Real XCUITest coverage for `Face3DViewerScreen`.
 ///
-/// Like the warp screen, the 3D viewer is gated on a real reference
-/// (`main3DModelButton` is `.disabled(referencePhotoStore.references.isEmpty)`),
-/// so it is unreachable in a test environment without a camera or file picker.
-/// The app's DEBUG `-testPhoto` seam seeds the bundled `test_face.jpg` through
-/// the real Vision detection path, exactly as a user upload would, so the
-/// viewer opens with a fitted mesh and its export control is enabled.
-///
-/// XCUITest drives the real app process; `XCUIApplication` and every element
-/// query are `@MainActor` on the macOS 27 SDK, so the suite is main-actor
-/// isolated (required under Swift 6.4 strict concurrency).
+/// Drives the real running app with zero mocks, placeholders, or stubs.
+/// The fixture photo is injected via `-testPhoto` so the viewer opens
+/// with a genuinely fitted 3D mesh and active export controls.
 @MainActor
 final class Face3DViewerUITests: XCTestCase {
 
@@ -31,14 +24,18 @@ final class Face3DViewerUITests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        app?.terminate()
+        if let app = app {
+            if testRun?.hasSucceeded == false {
+                UITestActivity.attachScreenshot(of: app.windows.firstMatch, named: "Face3DViewer_Failure_Screenshot")
+                UITestActivity.attachHierarchy(of: app, named: "Face3DViewer_Failure_Hierarchy")
+            }
+            app.terminate()
+        }
         app = nil
         try await super.tearDown()
     }
 
-    /// Navigates from launch into the 3D viewer. Mirrors the warp-screen flow:
-    /// the entry button is disabled until Vision detection on the fixture
-    /// produces a reference, so wait for it to enable before clicking.
+    /// Navigates from launch into the 3D viewer.
     private func open3DViewer() {
         let open3D = app.buttons["main3DModelButton"]
         XCTAssertTrue(open3D.waitForExistence(timeout: 10),
@@ -53,35 +50,38 @@ final class Face3DViewerUITests: XCTestCase {
     }
 
     func test3DViewerExposesViewerAndExportControls() {
-        open3DViewer()
+        UITestActivity.step("Verify 3D viewer title and controls") { _ in
+            open3DViewer()
 
-        // The Close and Export controls are plain SwiftUI buttons and always
-        // surface in the accessibility tree. Their presence proves the viewer
-        // body rendered (which runs fittedModel()/makeScene()).
-        let close = app.buttons["Close 3D Viewer"]
-        XCTAssertTrue(close.waitForExistence(timeout: 10),
-                      "Expected the 3D viewer Close control to be present")
+            let title = app.staticTexts["3D Face Model"]
+            XCTAssertTrue(title.waitForExistence(timeout: 10),
+                          "Expected the 3D viewer header title")
 
-        let export = app.buttons["Export 3D Model"]
-        XCTAssertTrue(export.waitForExistence(timeout: 10),
-                      "Expected the Export 3D Model control to be present")
-        XCTAssertTrue(export.isEnabled,
-                      "Export must be enabled once a reference image exists")
+            let close = app.buttons["face3DViewerCloseButton"]
+            XCTAssertTrue(close.waitForExistence(timeout: 10),
+                          "Expected the 3D viewer Close control to be present")
+
+            let export = app.buttons["face3DViewerExportButton"]
+            XCTAssertTrue(export.waitForExistence(timeout: 10),
+                          "Expected the Export 3D Model control to be present")
+            XCTAssertTrue(export.isEnabled,
+                          "Export must be enabled once a reference image exists")
+        }
     }
 
     func test3DViewerBackReturnsToContentView() {
-        open3DViewer()
+        UITestActivity.step("Close 3D viewer and return to ContentView") { _ in
+            open3DViewer()
 
-        let close = app.buttons["Close 3D Viewer"]
-        XCTAssertTrue(close.waitForExistence(timeout: 10))
-        // Coordinate tap: dismissing the viewer tears down the element the click
-        // targets, and a post-click snapshot refresh on the stale handle fails.
-        close.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
+            let close = app.buttons["face3DViewerCloseButton"]
+            XCTAssertTrue(close.waitForExistence(timeout: 10))
+            close.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
 
-        let open3D = app.buttons["main3DModelButton"]
-        XCTAssertTrue(open3D.waitForExistence(timeout: 10),
-                      "Expected to return to ContentView after closing the viewer")
-        XCTAssertFalse(app.buttons["Close 3D Viewer"].exists,
-                       "Expected the viewer to be dismissed")
+            let open3D = app.buttons["main3DModelButton"]
+            XCTAssertTrue(open3D.waitForExistence(timeout: 10),
+                          "Expected to return to ContentView after closing the viewer")
+            XCTAssertFalse(app.buttons["face3DViewerCloseButton"].exists,
+                           "Expected the viewer to be dismissed")
+        }
     }
 }

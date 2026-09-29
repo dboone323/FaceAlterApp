@@ -32,9 +32,15 @@ enum RAW9Processor {
     /// Attempt version-9 decode for a RAW source URL. If v9 is unavailable,
     /// this falls back to the filter’s default newest decoder rather than
     /// producing a broken composite.
+    ///
+    /// Returns `nil` (rather than throwing `ProcessError`) when the source
+    /// cannot be decoded: every call site treats a missing image as "fall
+    /// back to the non-RAW path", so a `Result`/throwing API would add
+    /// ceremony without changing behavior. `ProcessError` is retained for a
+    /// future throwing entry point.
     static func processedImage(for url: URL) -> NSImage? {
         guard let filter = CIRAWFilter(imageURL: url) else {
-            logger.warning("CIRAWFilter could not open URL: \(url.path, privacy: .public)")
+            logger.warning("CIRAWFilter could not open URL: \(url.path, privacy: .private)")
             return nil
         }
 

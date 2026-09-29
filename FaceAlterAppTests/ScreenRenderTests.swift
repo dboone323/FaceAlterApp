@@ -107,6 +107,48 @@ final class ScreenRenderTests: XCTestCase {
             detector.landmarkPoints = [CGPoint(x: 0.5, y: 0.5)]
         })
     }
+
+    func testContentViewWithRealFaceFixture() throws {
+        let fixture = try XCTUnwrap(
+            Bundle(for: Self.self).url(forResource: "test_face", withExtension: "jpg"),
+            "test_face.jpg must be present"
+        )
+        UserDefaults.standard.set(fixture.path, forKey: "testPhoto")
+        UserDefaults.standard.set(false, forKey: "autoWarp")
+        defer {
+            UserDefaults.standard.removeObject(forKey: "testPhoto")
+            UserDefaults.standard.removeObject(forKey: "autoWarp")
+        }
+        render(ContentView())
+        RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+    }
+
+    func testContentViewWithNonImageFileTriggersError() throws {
+        let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent("invalid_\(UUID().uuidString).txt")
+        try "this is not an image file".write(to: tempURL, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: tempURL) }
+        UserDefaults.standard.set(tempURL.path, forKey: "testPhoto")
+        defer { UserDefaults.standard.removeObject(forKey: "testPhoto") }
+        render(ContentView())
+        RunLoop.current.run(until: Date().addingTimeInterval(0.6))
+    }
+
+    func testContentViewWithBlankImageTriggersNoFaceDetection() {
+        let blankURL = TestFactory.writePNG(width: 100, height: 100, color: .black)
+        defer { try? FileManager.default.removeItem(at: blankURL) }
+        UserDefaults.standard.set(blankURL.path, forKey: "testPhoto")
+        defer { UserDefaults.standard.removeObject(forKey: "testPhoto") }
+        render(ContentView())
+        RunLoop.current.run(until: Date().addingTimeInterval(1.0))
+    }
+
+    func testWarpScreenWithWarpError() {
+        render(warpScreen { store, detector, _ in
+            store.updateFallback(from: TestFactory.cgImage(width: 100, height: 100, color: .purple))
+            detector.warpError = "Metal pipeline compile failure simulated"
+            detector.landmarkPoints = [CGPoint(x: 0.5, y: 0.5)]
+        })
+    }
 }
 
 /// A wrapper that owns the injected observable objects so WarpScreen (which

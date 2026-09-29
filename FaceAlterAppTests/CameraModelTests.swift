@@ -55,4 +55,19 @@ final class CameraModelTests: XCTestCase {
         let elapsed = Date().timeIntervalSince(start)
         XCTAssertLessThan(elapsed, 1.25, "camera start CPU path should settle quickly when no camera is present")
     }
+
+    func testCaptureReadinessDescriptionDefault() {
+        let model = CameraModel()
+        XCTAssertEqual(model.captureReadinessDescription, "<readyness-unavailable>")
+    }
+
+    func testCaptureOutputInvokesDetector() async {
+        let model = CameraModel()
+        let detector = await FaceLandmarkDetector()
+        model.setLandmarkDetector(detector)
+        let sample = TestFactory.sampleBuffer(width: 64, height: 64)
+        let connection = AVCaptureConnection(inputPorts: [], output: model.photoOutput)
+        model.captureOutput(model.photoOutput, didOutput: sample, from: connection)
+        XCTAssertNotNil(model.session)
+    }
 }

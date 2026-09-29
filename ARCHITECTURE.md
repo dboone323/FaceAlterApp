@@ -103,7 +103,8 @@ FaceAlterApp is designed as a modular pipeline that processes video input throug
     ├──────────────────────────────────────────────┤
     │  VideoRecorder (actor-based)                 │
     │  • H.264 encoding                            │
-    │  • Real-time pixel buffer adaptor            │
+    │  • Real-time pixel buffer receiver           │
+    │    (macOS 27 AVFoundation API)               │
     │  • Output: MP4 file                          │
     └────────┬──────────────────────────┬──────────┘
              │                         │
@@ -347,12 +348,12 @@ struct FaceBlendSettings {
 
 **Responsibility**: Encode video in H.264 MP4 format (real-time)
 
-**Architecture**:
+**Architecture** (macOS 27 AVFoundation API):
 ```swift
 public actor VideoRecorder {
-    private var assetWriter: AVAssetWriter
-    private var writerInput: AVAssetWriterInput
-    private var pixelBufferAdaptor: AVAssetWriterInputPixelBufferAdaptor
+    private var assetWriter: AVAssetWriter?
+    private var writerInput: AVAssetWriterInput?
+    private var pixelBufferReceiver: AVAssetWriterInput.PixelBufferReceiver?
 }
 ```
 
@@ -361,16 +362,17 @@ public actor VideoRecorder {
 start(outputURL, size)
   ├─ Create AVAssetWriter
   ├─ Add H.264 video input
-  ├─ Create pixel buffer adaptor
-  └─ Start writing
+  ├─ Vend the receiver via writer.inputPixelBufferReceiver(for:pixelBufferAttributes:)
+  └─ try writer.start(); start session at .zero
 
-append(image:time:)
-  ├─ Create CVPixelBuffer from CGImage
-  ├─ Adapt to ASF timeline
-  └─ Append to writer
+append(image:time:) (async)
+  ├─ Create CVPixelBuffer from CGImage (fixed output size)
+  └─ await receiver.append(_:with:) — async backpressure replaces the
+     isReadyForMoreMediaData poll
 
-finish()
-  └─ Finalize MP4 file
+stop()
+  ├─ pixelBufferReceiver?.finish()
+  └─ await writer.finishWriting(); finalize MP4 file
 ```
 
 ## Concurrency Model
@@ -457,5 +459,5 @@ do {
 ---
 
 **Version**: 1.0  
-**Last Updated**: July 2026  
+**Last Updated**: September 2026  
 **Status**: Active Development

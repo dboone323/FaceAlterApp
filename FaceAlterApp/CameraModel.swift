@@ -1,6 +1,7 @@
 import AVFoundation
 import CoreImage
 import Vision
+import Combine
 import os.log
 
 /// AVCapture session owner. Thread-safety is managed explicitly: session
@@ -22,7 +23,26 @@ final class CameraModel: NSObject, ObservableObject, @unchecked Sendable {
     var captureReadinessDescription: String { captureReadiness.map { "\($0)" } ?? "<readyness-unavailable>" }
     private var readinessObservation: NSKeyValueObservation?
 
+    /// UI-visible configuration error for SwiftUI to surface (so a failed
+    /// setup shows a message instead of a silently black preview). `nil`
+    /// while healthy. Always mutated on the main actor; configuration itself
+    /// runs on `sessionQueue`.
+    @Published private(set) var lastError: String?
+
+    /// Records a configuration failure for the UI. Hops to the main actor
+    /// because `@Published` mutations must reach SwiftUI on the main thread.
+    /// A `String` (not `Error`) keeps the published value trivially Sendable.
+    private func reportError(_ message: String) {
+        Task { @MainActor in self.lastError = message }
+    }
+
+    /// Clears a previous error, e.g. when (re)starting the session.
+    private func clearError() {
+        Task { @MainActor in self.lastError = nil }
+    }
+
     func start() {
+        clearError()
         sessionQueue.async { [weak self] in
             guard let self else { return }
             self.configureSession()
@@ -44,6 +64,7 @@ final class CameraModel: NSObject, ObservableObject, @unchecked Sendable {
 
         guard let videoDevice = AVCaptureDevice.default(for: .video) else {
             AppLogger.logError(AppLogger.camera, category: "configureSession", message: "No video device found")
+            reportError("No camera found on this Mac.")
             session.commitConfiguration()
             return
         }
@@ -52,6 +73,7 @@ final class CameraModel: NSObject, ObservableObject, @unchecked Sendable {
             let videoInput = try AVCaptureDeviceInput(device: videoDevice)
             guard session.canAddInput(videoInput) else {
                 AppLogger.logWarning(AppLogger.camera, message: "Cannot add video input to session")
+                reportError("Could not attach the camera to the capture session.")
                 session.commitConfiguration()
                 return
             }
@@ -59,6 +81,7 @@ final class CameraModel: NSObject, ObservableObject, @unchecked Sendable {
             AppLogger.camera.debug("Video input added successfully")
         } catch {
             AppLogger.logError(AppLogger.camera, category: "configureSession", message: "Failed to create video input", error: error)
+            reportError("Could not open the camera: \(error.localizedDescription)")
             session.commitConfiguration()
             return
         }
@@ -71,6 +94,7 @@ final class CameraModel: NSObject, ObservableObject, @unchecked Sendable {
             AppLogger.camera.debug("Video output added successfully")
         } else {
             AppLogger.logWarning(AppLogger.camera, message: "Cannot add video output to session")
+            reportError("Could not add the live video output to the capture session.")
         }
 
         // Photo output — high-res stills for reference-photo path.
@@ -94,6 +118,7 @@ final class CameraModel: NSObject, ObservableObject, @unchecked Sendable {
             AppLogger.camera.debug("Photo output added successfully")
         } else {
             AppLogger.logWarning(AppLogger.camera, message: "Cannot add photo output to session")
+            reportError("Could not add the photo output to the capture session.")
         }
 
         // Deferred start lives on AVCaptureSession, not on individual outputs.
@@ -117,7 +142,16 @@ final class CameraModel: NSObject, ObservableObject, @unchecked Sendable {
 extension CameraModel: AVCaptureVideoDataOutputSampleBufferDelegate {
     nonisolated func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         guard let detector = landmarkDetector else { return }
-        detector.detect(sampleBuffer: sampleBuffer)
-        detector.updatePersonSegmentation(sampleBuffer: sampleBuffer)
+        // The detector's entry points are main-actor-isolated but return in
+        // microseconds (throttle check + task spawn), so hop there instead of
+        // blocking this high-frequency delegate on Vision work. The buffer is
+        // wrapped before crossing the Task boundary (CMSampleBuffer is not
+        // Sendable).
+        let sendableBuffer = SendableSampleBuffer(buffer: sampleBuffer)
+        Task { @MainActor [weak detector] in
+            guard let detector else { return }
+            detector.detect(sampleBuffer: sendableBuffer.buffer)
+            detector.updatePersonSegmentation(sampleBuffer: sendableBuffer.buffer)
+        }
     }
 }

@@ -123,4 +123,46 @@ final class FaceLandmarkDetectorTests: XCTestCase {
         let out = FaceLandmarkDetector.ema(prev: first, next: first, alpha: 0.4)
         XCTAssertEqual(out[0].x, first[0].x)
     }
+
+    // MARK: - Mouth-open heuristic (finding 2e)
+
+    /// Six-point inner-lip fixture: the first three points trace the upper
+    /// lip, the next three the lower lip (the empirical Vision ordering the
+    /// heuristic assumes). `gap` is the normalized vertical separation
+    /// between the two rows.
+    private func innerLipsFixture(gap: CGFloat) -> [CGPoint] {
+        let top = [CGPoint(x: 0.45, y: 0.60), CGPoint(x: 0.50, y: 0.61), CGPoint(x: 0.55, y: 0.60)]
+        let bottom = top.map { CGPoint(x: $0.x, y: $0.y + gap) }
+        return top + bottom
+    }
+
+    func testMouthOpenDetectsWideGap() {
+        XCTAssertTrue(FaceLandmarkDetector.isMouthOpen(innerLips: innerLipsFixture(gap: 0.05)))
+    }
+
+    func testMouthOpenRejectsClosedLips() {
+        XCTAssertFalse(FaceLandmarkDetector.isMouthOpen(innerLips: innerLipsFixture(gap: 0.005)))
+    }
+
+    func testMouthOpenThresholdBoundary() {
+        // The threshold is 0.022: just below reads closed, just above reads open.
+        XCTAssertFalse(FaceLandmarkDetector.isMouthOpen(innerLips: innerLipsFixture(gap: 0.021)))
+        XCTAssertTrue(FaceLandmarkDetector.isMouthOpen(innerLips: innerLipsFixture(gap: 0.023)))
+    }
+
+    func testMouthOpenRequiresSixPoints() {
+        XCTAssertFalse(FaceLandmarkDetector.isMouthOpen(innerLips: nil))
+        XCTAssertFalse(FaceLandmarkDetector.isMouthOpen(innerLips: []))
+        XCTAssertFalse(FaceLandmarkDetector.isMouthOpen(innerLips: Array(innerLipsFixture(gap: 0.05).prefix(5))))
+    }
+
+    func testMouthOpenUsesAbsoluteGap() {
+        // Inverted fixture (first three points BELOW the next three) still
+        // reads as open — the heuristic must not depend on which half is on
+        // top, only on the separation.
+        let inverted = innerLipsFixture(gap: 0.05).enumerated().map { i, p in
+            CGPoint(x: p.x, y: i < 3 ? p.y + 0.05 : p.y - 0.05)
+        }
+        XCTAssertTrue(FaceLandmarkDetector.isMouthOpen(innerLips: inverted))
+    }
 }

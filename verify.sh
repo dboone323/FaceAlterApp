@@ -1,45 +1,24 @@
 #!/bin/bash
+# verify.sh — local verification entry point for FaceAlterApp.
+#
+# The Makefile is the single source of truth for verification (its `ci`
+# target = build + test + coverage gate). The SwiftPM "TestHarness" directory
+# this script used to cd into no longer exists, so the old body failed under
+# `set -e` before running anything. This script is now a thin wrapper that
+# delegates to `make ci` and archives the output.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PROJECT="$SCRIPT_DIR/FaceAlterApp.xcodeproj"
-SCHEME="FaceAlterApp"
-CONFIG="Debug"
-DERIVED="$SCRIPT_DIR/DerivedData/Verification"
 REPORT="$SCRIPT_DIR/verification-report.txt"
-LOG="$DERIVED/build.log"
 
-mkdir -p "$DERIVED"
 rm -f "$REPORT"
+echo "Delegating verification to 'make ci'..." | tee "$REPORT"
 
-# 1) Xcode 27 build gate for the app target
-echo "Running Xcode build..." | tee -a "$REPORT"
-xcodebuild \
-  -project "$PROJECT" \
-  -scheme "$SCHEME" \
-  -configuration "$CONFIG" \
-  -sdk macosx \
-  -destination 'platform=macOS' \
-  -skip-testing:"$SCHEME"Tests \
-  clean build \
-  | tee "$LOG"
-
-EXIT=${PIPESTATUS[0]}
-if [ "$EXIT" -eq 0 ]; then
-  echo "✅ Xcode build succeeded" | tee -a "$REPORT"
+if make -C "$SCRIPT_DIR" ci 2>&1 | tee -a "$REPORT"; then
+  echo "Verification succeeded (make ci)" | tee -a "$REPORT"
 else
-  echo "❌ Xcode build failed with exit $EXIT" | tee -a "$REPORT"
-  tail -40 "$LOG" >> "$REPORT"
-fi
-
-# 2) SwiftPM core validation via TestHarness
-echo "Running SwiftPM validation..." | tee -a "$REPORT"
-cd "$SCRIPT_DIR/TestHarness"
-rm -rf .build
-if swift test 2>&1 | tee -a "$REPORT"; then
-  echo "✅ SwiftPM tests passed" | tee -a "$REPORT"
-else
-  echo "❌ SwiftPM tests failed" | tee -a "$REPORT"
+  echo "Verification failed (make ci)" | tee -a "$REPORT"
+  exit 1
 fi
 
 echo "Verification complete. See: $REPORT"

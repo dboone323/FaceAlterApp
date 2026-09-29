@@ -41,6 +41,24 @@ enum FaceWarpCompositor {
                                     landmarkDetector: FaceLandmarkDetector,
                                     settings: FaceBlendSettings,
                                     filter: FilterType = .none) async -> NSImage? {
+        let (image, _) = await composeBlendedFrame(referencePhotoStore: referencePhotoStore,
+                                                   landmarkDetector: landmarkDetector,
+                                                   settings: settings,
+                                                   filter: filter,
+                                                   preset: referencePhotoStore.activePreset)
+        return image
+    }
+
+    /// Composes the warped face with telemetry metrics for deterministic UI test verification,
+    /// applying preset landmark morphs and AR accessories when an active preset is set.
+    static func composeBlendedFrame(referencePhotoStore: ReferencePhotoStore,
+                                    landmarkDetector: FaceLandmarkDetector,
+                                    settings: FaceBlendSettings,
+                                    filter: FilterType = .none,
+                                    preset: FacePresetType = .none) async -> (image: NSImage?, telemetry: WarpExecutionTelemetry) {
+        let startTime = CACurrentMediaTime()
+        let activePreset = preset != .none ? preset : referencePhotoStore.activePreset
+
         // 1. Dynamic profile matching by yaw.
         let liveYaw = landmarkDetector.currentYaw
         referencePhotoStore.updateActiveReference(forLiveYaw: liveYaw)
@@ -48,14 +66,14 @@ enum FaceWarpCompositor {
 
         guard let referenceImage = referencePhotoStore.image,
               let referenceCG = referenceImage.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
-            return nil
+            return (nil, WarpExecutionTelemetry(activePreset: activePreset.displayName))
         }
 
         // 2. Live full frame is the base we composite onto. Without one there is
         // nothing to warp onto, so surface the reference image unchanged.
         guard let liveImage = frameImage(from: landmarkDetector.lastSampleBuffer),
               let liveCG = liveImage.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
-            return referenceImage
+            return (referenceImage, WarpExecutionTelemetry(isAltered: false, activePreset: activePreset.displayName))
         }
         let width = CGFloat(liveCG.width)
         let height = CGFloat(liveCG.height)
@@ -88,7 +106,8 @@ enum FaceWarpCompositor {
               refLandmarks.count == liveLandmarks.count,
               refLandmarks.count >= 3 else {
             // Not enough to warp — show the live frame unchanged.
-            return liveImage
+            let count = liveLandmarks?.count ?? 0
+            return (liveImage, WarpExecutionTelemetry(isAltered: false, controlPointCount: count, activePreset: activePreset.displayName, faceDetected: liveLandmarks != nil))
         }
 
         // 3b. 3D / pose-aware enhancement. Pure 2D TPS only slides landmarks in
@@ -181,17 +200,35 @@ enum FaceWarpCompositor {
             }
         }
 
-        // 7. Build the overlay. PRIMARY path: fit a real 3D pose (Gauss-Newton)
-        // and render the reference as a texture-mapped perspective mesh, so the
-        // face turns/nods/tilts with correct foreshortening (Part 2 of the
-        // realistic-3D work). FALLBACK: the 2.5D-rotated 2D TPS warp below, used
-        // whenever the 3D fit can't be formed (missing anchors, non-convergence).
-        var overlayImage: NSImage? = perspectiveOverlay(referenceCG: relitRef,
-                                                        observation: landmarkDetector.currentObservation,
-                                                        liveSize: liveSize,
-                                                        referenceFaceRect: normalizedReferenceFaceRect(
-                                                            store: referencePhotoStore,
-                                                            referenceCG: referenceCG))
+        // 6b. Preset landmark deformation (Snapchat-style archetype morphing)
+        if activePreset != .none {
+            adjustedLiveLandmarks = PresetMorphEngine.deform(
+                points: adjustedLiveLandmarks,
+                observation: landmarkDetector.currentObservation,
+                preset: activePreset
+            )
+        }
+
+        // 7. Build the overlay.
+        // For custom presets, bypass the rigid 3D perspective mesh so TPS warp
+        // faithfully executes the preset's dramatic landmark morphs (e.g. alien eyes, V-chin).
+        var overlayImage: NSImage? = nil
+        if activePreset == .none {
+            // Texture-cache key: the store's NSImage is stable across frames,
+            // but ONLY when the relit image is byte-identical to the reference
+            // (no relight transfer applied). A freshly relit CGImage each frame
+            // must not reuse another frame's bytes, so pass nil there and let
+            // the renderer fall back to CGImage identity (a per-frame miss,
+            // i.e. today's behavior — no regression, no stale bytes).
+            let textureKey: AnyObject? = (relitRef === referenceCG) ? referenceImage : nil
+            overlayImage = perspectiveOverlay(referenceCG: relitRef,
+                                              observation: landmarkDetector.currentObservation,
+                                              liveSize: liveSize,
+                                              referenceFaceRect: normalizedReferenceFaceRect(
+                                                  store: referencePhotoStore,
+                                                  referenceCG: referenceCG),
+                                              textureCacheKey: textureKey)
+        }
 
         if overlayImage == nil {
             // FALLBACK: warp reference -> live geometry at full live-frame resolution.
@@ -205,7 +242,9 @@ enum FaceWarpCompositor {
             }).value
             switch result {
             case .success(let warped):
-                guard let warped else { return liveImage }
+                guard let warped else {
+                    return (liveImage, WarpExecutionTelemetry(isAltered: false, controlPointCount: liveLandmarks.count, activePreset: activePreset.displayName, faceDetected: true))
+                }
                 // Wrap in an NSBitmapImageRep-backed NSImage (see note below).
                 let rep = NSBitmapImageRep(cgImage: warped.image)
                 let img = NSImage(size: liveSize)
@@ -217,10 +256,12 @@ enum FaceWarpCompositor {
                 // unmodified underneath the error banner.
                 landmarkDetector.warpError = (error as? LocalizedError)?.errorDescription
                     ?? error.localizedDescription
-                return liveImage
+                return (liveImage, WarpExecutionTelemetry(isAltered: false, controlPointCount: liveLandmarks.count, activePreset: activePreset.displayName, faceDetected: true))
             }
         }
-        guard let warpedImage = overlayImage else { return liveImage }
+        guard let warpedImage = overlayImage else {
+            return (liveImage, WarpExecutionTelemetry(isAltered: false, controlPointCount: liveLandmarks.count, activePreset: activePreset.displayName, faceDetected: true))
+        }
         // A frame composed successfully — clear any stale warp error.
         if landmarkDetector.warpError != nil { landmarkDetector.warpError = nil }
 
@@ -228,15 +269,11 @@ enum FaceWarpCompositor {
         // live mouth (with teeth) shows through. Points in pixels, bottom-left.
         var mappedLips: [CGPoint]? = nil
         if let innerLipsRaw = landmarkDetector.currentObservation?.landmarks?.innerLips?.normalizedPoints,
-           innerLipsRaw.count >= 6 {
-            let topY = (innerLipsRaw[0].y + innerLipsRaw[1].y + innerLipsRaw[2].y) / 3
-            let bottomY = (innerLipsRaw[3].y + innerLipsRaw[4].y + innerLipsRaw[5].y) / 3
-            if abs(topY - bottomY) > 0.022 {
-                let b = liveBBox
-                mappedLips = innerLipsRaw.map {
-                    CGPoint(x: (b.minX + $0.x * b.width) * width,
-                            y: (b.minY + $0.y * b.height) * height)
-                }
+           FaceLandmarkDetector.isMouthOpen(innerLips: innerLipsRaw) {
+            let b = liveBBox
+            mappedLips = innerLipsRaw.map {
+                CGPoint(x: (b.minX + $0.x * b.width) * width,
+                        y: (b.minY + $0.y * b.height) * height)
             }
         }
 
@@ -252,8 +289,52 @@ enum FaceWarpCompositor {
                                                      faceRect: liveFaceRect,
                                                      settings: adjustedSettings,
                                                      innerLips: mappedLips)
-        let final = blended ?? liveImage
-        return FilterPipeline.apply(filter: filter, to: final)
+        var final = blended ?? liveImage
+
+        // 10. Procedural AR accessories (Dog ears/snout/tongue, Cat ears/whiskers, Alien eyes)
+        if activePreset != .none, let finalCG = final.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+            let cs = CGColorSpaceCreateDeviceRGB()
+            if let ctx = CGContext(data: nil,
+                                   width: Int(width),
+                                   height: Int(height),
+                                   bitsPerComponent: 8,
+                                   bytesPerRow: Int(width) * 4,
+                                   space: cs,
+                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) {
+                ctx.draw(finalCG, in: CGRect(x: 0, y: 0, width: width, height: height))
+                ARFeatureRenderer.drawFeatures(in: ctx,
+                                               size: liveSize,
+                                               points: liveLandmarks,
+                                               observation: landmarkDetector.currentObservation,
+                                               preset: activePreset,
+                                               mouthOpen: landmarkDetector.isMouthOpen)
+                if let arCG = ctx.makeImage() {
+                    let rep = NSBitmapImageRep(cgImage: arCG)
+                    let arImg = NSImage(size: liveSize)
+                    arImg.addRepresentation(rep)
+                    final = arImg
+                }
+            }
+        }
+
+        // 11. Color grading (filter parameter or preset default)
+        let effectiveFilter = (filter == .none && activePreset != .none) ? activePreset.defaultFilter : filter
+        let filtered = FilterPipeline.apply(filter: effectiveFilter, to: final) ?? final
+
+        let elapsed = (CACurrentMediaTime() - startTime) * 1000.0
+        let telemetry = WarpExecutionTelemetry(
+            isAltered: true,
+            controlPointCount: liveLandmarks.count,
+            activeFilter: effectiveFilter.displayName,
+            blendMode: settings.mode.rawValue,
+            activePreset: activePreset.displayName,
+            renderDurationMs: elapsed,
+            faceDetected: landmarkDetector.currentObservation != nil,
+            mouthOpen: landmarkDetector.isMouthOpen,
+            fps: elapsed > 0 ? min(60.0, 1000.0 / elapsed) : 0.0
+        )
+
+        return (filtered, telemetry)
     }
 
     /// PRIMARY overlay: fit a real 3D head pose from the live face landmarks via
@@ -268,7 +349,8 @@ enum FaceWarpCompositor {
     static func perspectiveOverlay(referenceCG: CGImage,
                                    observation: VNFaceObservation?,
                                    liveSize: CGSize,
-                                   referenceFaceRect: CGRect? = nil) -> NSImage? {
+                                   referenceFaceRect: CGRect? = nil,
+                                   textureCacheKey: AnyObject? = nil) -> NSImage? {
         guard let obs = observation, let lm = obs.landmarks else { return nil }
         let b = obs.boundingBox
         let w = liveSize.width
@@ -335,7 +417,8 @@ enum FaceWarpCompositor {
                                                             reference: referenceCG,
                                                             pose: pose,
                                                             size: liveSize,
-                                                            expression: expr) else { return nil }
+                                                            expression: expr,
+                                                            textureCacheKey: textureCacheKey) else { return nil }
         // Wrap the CGImage in an NSBitmapImageRep-backed NSImage so that
         // downstream `.cgImage(forProposedRect:)` returns a pixel-for-pixel
         // identical image. `NSImage(cgImage:size:)` lazily re-rasterizes and

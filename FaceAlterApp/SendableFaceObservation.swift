@@ -20,9 +20,11 @@ struct SendableFaceObservation: @unchecked Sendable {
 /// Safe wrapper for crossing concurrency boundaries with a `CMSampleBuffer`.
 ///
 /// `CMSampleBuffer` is a Core Media reference type that is not `Sendable`.
-/// Vision produces frames on the capture output's serial queue and hands the
-/// buffer off to the main actor for read-only display/compositing. Wrapping it
-/// documents the single-owner handoff invariant that makes the transfer safe.
+/// Wrapping it in `@unchecked Sendable` does NOT transfer exclusive
+/// ownership: the capture pipeline may still hold a reference, and the
+/// detector itself retains the buffer on the main actor (`lastSampleBuffer`),
+/// so there is no single-owner handoff. Sharing is safe only because every
+/// holder treats the buffer as read-only and never mutates it.
 struct SendableSampleBuffer: @unchecked Sendable {
     let buffer: CMSampleBuffer
 
@@ -34,9 +36,10 @@ struct SendableSampleBuffer: @unchecked Sendable {
 /// Safe wrapper for crossing concurrency boundaries with a `CVPixelBuffer`.
 ///
 /// `CVImageBuffer`/`CVPixelBuffer` is a Core Video reference type that is
-/// not `Sendable`. It is created outside the DispatchQueue closure and only
-/// consumed read-only on Vision, so wrapping it in `@unchecked Sendable`
-/// documents that single-owner handoff.
+/// not `Sendable`. Like the sample buffer it is extracted from, it may still
+/// be referenced by the capture pipeline — there is no single-owner handoff.
+/// The wrapper is safe to share only for read-only use, with no mutation
+/// after crossing the queue boundary.
 struct SendablePixelBuffer: @unchecked Sendable {
     let value: CVPixelBuffer?
 

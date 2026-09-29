@@ -6,26 +6,50 @@ CONFIG      := Debug
 RESULT      := build/FaceAlterApp.xcresult
 # Minimum acceptable line coverage for the app target.
 #
-# Set with margin below the observed floor. Coverage swings ~1.5 points between
-# identical runs (camera/ARKit/tracking paths and the UI tests exercise
-# different app branches nondeterministically). 78% sits ~5 points under the
-# observed minimum (~83%), so a green build will not flake the gate, while a
-# real regression (e.g. a whole file dropping out) still trips it. Raise it
-# only as the *stable* floor rises — never to chase a single high run.
-COVERAGE_MIN := 78.0
+# VERIFY WITH DANIEL — value/comment mismatch: the gate below is 88.0%, which
+# sits ~5 points ABOVE the observed stable floor (~83%; MASTER_PLAN records
+# 84.89% on 2026-08-07 with ~1.5pt run-to-run variance). A gate above the
+# floor fails ordinary green builds. MASTER_PLAN's standing policy is 78.0%
+# (~5pt margin below the observed minimum), raised only as the *stable* floor
+# rises — never to chase a single high run, and never lowered to make a run
+# pass. Keep 88.0 only if the stable floor has genuinely risen above it
+# (re-measure with `make coverage`); otherwise restore 78.0%.
+COVERAGE_MIN := 88.0
+DERIVED_DATA := build/DerivedData
 
-.PHONY: build test ci clean coverage
+.PHONY: build test ci clean coverage test-deep test-ui xcresult-summary
 build:
 	xcodebuild -scheme $(SCHEME) -configuration $(CONFIG) \
-	  -destination '$(DESTINATION)' build
+	  -destination '$(DESTINATION)' -derivedDataPath $(DERIVED_DATA) build
 
 # Runs the full suite with coverage instrumentation and writes a result bundle
 # that `make coverage` inspects.
 test:
 	rm -rf $(RESULT)
 	xcodebuild -scheme $(SCHEME) -configuration $(CONFIG) \
-	  -destination '$(DESTINATION)' -enableCodeCoverage YES \
+	  -destination '$(DESTINATION)' -derivedDataPath $(DERIVED_DATA) -enableCodeCoverage YES \
 	  -resultBundlePath $(RESULT) test
+	@./Tools/scripts/xcresult-report.sh $(RESULT)
+
+# Unit test runner using Xcode test plan and modern xcresults
+test-deep:
+	@mkdir -p build
+	@rm -rf build/FaceAlterApp-UnitTests.xcresult
+	xcodebuild test -project FaceAlterApp.xcodeproj -scheme $(SCHEME) -testPlan FaceAlterApp-UnitTests \
+	  -destination '$(DESTINATION)' -derivedDataPath $(DERIVED_DATA) -resultBundlePath build/FaceAlterApp-UnitTests.xcresult
+	@./Tools/scripts/xcresult-report.sh build/FaceAlterApp-UnitTests.xcresult
+
+# Comprehensive UI test runner
+test-ui:
+	@mkdir -p build
+	@rm -rf build/FaceAlterApp-UITests.xcresult
+	xcodebuild test -project FaceAlterApp.xcodeproj -scheme $(SCHEME) -testPlan FaceAlterApp-UITests \
+	  -destination '$(DESTINATION)' -derivedDataPath $(DERIVED_DATA) -resultBundlePath build/FaceAlterApp-UITests.xcresult
+	@./Tools/scripts/xcresult-report.sh build/FaceAlterApp-UITests.xcresult
+
+# Inspect latest test results bundle
+xcresult-summary:
+	@./Tools/scripts/xcresult-report.sh
 
 # Real coverage gate: reads the app target's line coverage out of the xcresult
 # bundle produced by `make test` and fails when it drops below COVERAGE_MIN.
@@ -41,4 +65,5 @@ ci: build test coverage
 
 clean:
 	xcodebuild -scheme $(SCHEME) -configuration $(CONFIG) clean
-	rm -rf $(RESULT)
+	rm -rf $(RESULT) build/FaceAlterApp-UnitTests.xcresult build/FaceAlterApp-UITests.xcresult $(DERIVED_DATA)
+

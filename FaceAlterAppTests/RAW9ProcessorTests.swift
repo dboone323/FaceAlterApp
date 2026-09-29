@@ -60,4 +60,11 @@ final class RAW9ProcessorTests: XCTestCase {
         XCTAssertEqual(RAW9Processor.ProcessError.decodeFailed.errorDescription,
                        "CIRAWFilter produced no output.")
     }
+
+    func testProcessedImageWithProperties() {
+        let buffer = TestFactory.pixelBuffer(width: 32, height: 32)
+        let props: [String: Any] = ["kCGImageSourceTypeIdentifierHint": "public.camera-raw-image"]
+        XCTAssertNil(RAW9Processor.processedImage(pixelBuffer: buffer, properties: props),
+                     "A non-RAW pixel buffer with custom properties must yield nil gracefully")
+    }
 }

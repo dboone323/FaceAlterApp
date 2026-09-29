@@ -4,6 +4,9 @@ build.log
 DerivedData/
 **/*DerivedData/
 build/
+verification-report.txt
+*.xcresult
+**/*.xcresult
 *.xcworkspace
 **/*.xcworkspace/
 xcuserdata/

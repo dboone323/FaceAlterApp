@@ -15,11 +15,15 @@ final class FaceLandmarkDetector: ObservableObject {
     @Published var currentObservation: VNFaceObservation?
     @Published var lastSampleBuffer: CMSampleBuffer?
     @Published var currentYaw: Float = 0
+    @Published var isMouthOpen: Bool = false
     @Published var isRecordingVideo = false
     @Published var savedVideoURL: URL?
     @Published var desiredStyle: FilterType = .none
-    /// Most recent warp-pipeline failure, surfaced to the UI (WarpScreen shows a
-    /// banner). Cleared when a frame composes successfully.
+    /// Most recent warp-pipeline failure, surfaced to the UI (WarpScreen shows
+    /// a banner). Written by `FaceWarpCompositor.composeBlendedFrame` — set on
+    /// warp failure, cleared on the next successful compose — this type only
+    /// publishes it; the assignment intentionally lives in the compositor,
+    /// next to the `WarpPipeline` call that can throw.
     @Published var warpError: String?
 
     /// Which screen owns the current recording. `.camera` records raw (styled)
@@ -36,58 +40,134 @@ final class FaceLandmarkDetector: ObservableObject {
         self.referencePhotoStore = referencePhotoStore
     }
 
-    private let visionQueue = DispatchQueue(label: "FaceAlterApp.vision.queue")
+    // MARK: - Vision plumbing (findings 2b / 2e / 2f)
 
-    /// Called from the nonisolated `AVCaptureVideoDataOutput` sample-buffer
-    /// delegate on a background queue. Vision work runs synchronously on a
-    /// serial queue, then only lightweight, `Sendable` values are bridged back
-    /// to the main actor.
-    nonisolated func detect(sampleBuffer: CMSampleBuffer) {
+    /// Vision orientation for live camera buffers (finding 2f).
+    ///
+    /// `.up` is CORRECT here, not a placeholder: the app never configures
+    /// rotation on the capture connection, so buffers arrive upright (row 0 =
+    /// visual top) — which is exactly what `.up` tells Vision. Do NOT
+    /// "derive" this from `connection.videoOrientation`: that property
+    /// describes the rotation AVFoundation already applied, so mapping it to
+    /// an EXIF orientation would double-rotate the image. Pinned by
+    /// EmpiricalOrientationTests; revisit only with an on-device check.
+    nonisolated static let liveBufferOrientation: CGImagePropertyOrientation = .up
+
+    /// Mouth-open heuristic over Vision `innerLips` normalized points
+    /// (finding 2e).
+    ///
+    /// Compares the mean y of the first three points against the mean y of the
+    /// next three; a normalized gap wider than 0.022 reads as "open". The
+    /// 0,1,2-vs-3,4,5 split is an EMPIRICAL assumption — tuned against real
+    /// Vision output, where the inner-lip region's first points trace the
+    /// upper lip and the next trace the lower lip — not a documented Apple
+    /// contract. This is the single choke point (used by `detect` and by
+    /// `FaceWarpCompositor`'s mouth-cavity cutout), so the assumption and its
+    /// tests live in exactly one place.
+    nonisolated static func isMouthOpen(innerLips: [CGPoint]?) -> Bool {
+        guard let innerLips, innerLips.count >= 6 else { return false }
+        let topY = (innerLips[0].y + innerLips[1].y + innerLips[2].y) / 3
+        let bottomY = (innerLips[3].y + innerLips[4].y + innerLips[5].y) / 3
+        return abs(topY - bottomY) > 0.022
+    }
+
+    /// Drop-when-busy + throttle gates (finding 2b). Main-actor state: only
+    /// touched from `detect()` / `updatePersonSegmentation()`, which both run
+    /// on the main actor and return in microseconds — the capture thread never
+    /// blocks on Vision, and Vision never queues behind itself.
+    private var detectionInFlight = false
+    private var lastDetectionStart: CFTimeInterval = 0
+    private var segmentationInFlight = false
+    private var lastSegmentationStart: CFTimeInterval = 0
+
+    /// Box for the reused segmentation request (finding 2b).
+    ///
+    /// `VNGeneratePersonSegmentationRequest` is a `VNStatefulRequest`: reusing
+    /// ONE instance across frames is the documented way to get temporal
+    /// stabilization — a fresh request per frame gets none. The box is built
+    /// once and never mutated; the request itself is only ever `perform`ed
+    /// inside the single in-flight segmentation task, and the drop-when-busy
+    /// gate guarantees there is never more than one such task — which also
+    /// serializes the non-thread-safe `perform`. The `@unchecked Sendable`
+    /// documents that manual discipline.
+    private struct SegmentationRequestBox: @unchecked Sendable {
+        let request: VNGeneratePersonSegmentationRequest
+    }
+    private nonisolated let segmentationRequestBox = SegmentationRequestBox(request: {
+        let req = VNGeneratePersonSegmentationRequest()
+        req.qualityLevel = .balanced
+        req.outputPixelFormat = kCVPixelFormatType_OneComponent8
+        return req
+    }())
+
+    /// Runs face-landmark detection for one camera frame.
+    ///
+    /// Called on the main actor (CameraModel hops here from the nonisolated
+    /// capture delegate). The per-frame cost is a throttle check —
+    /// microseconds — so neither the capture thread nor the main thread ever
+    /// blocks on Vision. The blocking `perform` runs in a detached task;
+    /// drop-when-busy + ~10fps throttle guarantee at most one in flight, so a
+    /// slow Vision request can never queue up behind itself and stall the
+    /// pipeline: excess frames are dropped and the last published landmarks
+    /// stay on screen.
+    func detect(sampleBuffer: CMSampleBuffer) {
         guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
 
-        // Both `pixelBuffer` and `sampleBuffer` are non-Sendable. Wrap them
-        // in @unchecked Sendable containers before crossing the DispatchQueue
-        // closure boundary; unwrap on the other side.
+        let now = CACurrentMediaTime()
+        guard !detectionInFlight, now - lastDetectionStart >= 0.1 else { return }
+        detectionInFlight = true
+        lastDetectionStart = now
+
+        // Both buffers are non-Sendable; wrap before crossing into the task.
         let sendablePixelBuffer = SendablePixelBuffer(value: pixelBuffer)
         let sendableSampleBuffer = SendableSampleBuffer(buffer: sampleBuffer)
-
-        visionQueue.async { [weak self] in
-            guard let self else { return }
-            guard let localPixelBuffer = sendablePixelBuffer.value else { return }
-
-            let request = VNDetectFaceLandmarksRequest()
-            let handler = VNImageRequestHandler(cvPixelBuffer: localPixelBuffer, orientation: .up, options: [:])
-
+        Task.detached(priority: .userInitiated) { [sendablePixelBuffer, sendableSampleBuffer] in
             var observation: VNFaceObservation?
             var points: [CGPoint] = []
             var yaw: Float = 0
+            var mouthOpen = false
+            autoreleasepool {
+                guard let localPixelBuffer = sendablePixelBuffer.value else { return }
 
-            do {
-                try handler.perform([request])
-                observation = request.results?.first as? VNFaceObservation
-                if let obs = observation,
-                   let raw = obs.landmarks?.allPoints?.normalizedPoints,
-                   !raw.isEmpty {
-                    let b = obs.boundingBox
-                    points = raw.map { CGPoint(x: b.minX + $0.x * b.width,
-                                                    y: b.minY + $0.y * b.height) }
-                    yaw = ReferencePhotoStore.calculateYaw(observation: obs)
+                // A fresh request per detection: landmarks are not stateful,
+                // so reuse buys nothing and a local keeps the task self-contained.
+                let request = VNDetectFaceLandmarksRequest()
+                request.revision = VNDetectFaceLandmarksRequestRevision3
+                let handler = VNImageRequestHandler(cvPixelBuffer: localPixelBuffer,
+                                                   orientation: Self.liveBufferOrientation,
+                                                   options: [:])
+
+                do {
+                    try handler.perform([request])
+                    observation = request.results?.first as? VNFaceObservation
+                    if let obs = observation,
+                       let raw = obs.landmarks?.allPoints?.normalizedPoints,
+                       !raw.isEmpty {
+                        let b = obs.boundingBox
+                        points = raw.map { CGPoint(x: b.minX + $0.x * b.width,
+                                                  y: b.minY + $0.y * b.height) }
+                        yaw = ReferencePhotoStore.calculateYaw(observation: obs)
+                    }
+                } catch {
+                    // Vision failures must not be swallowed silently.
+                    AppLogger.arkit.error("[ERROR] face landmark detection failed: \(error.localizedDescription)")
                 }
-            } catch {
-                observation = nil
-                points = []
-                yaw = 0
+                mouthOpen = Self.isMouthOpen(innerLips: observation?.landmarks?.innerLips?.normalizedPoints)
             }
+            let sendableObservation = observation.map { SendableFaceObservation(observation: $0) }
 
-            let sendable = observation.map { SendableFaceObservation(observation: $0) }
-
-            Task { @MainActor [weak self] in
+            // Bridge back: only Sendable values cross into the MainActor
+            // closure. This hop always runs, so the in-flight gate is always
+            // released.
+            await MainActor.run { [weak self] in
                 guard let self else { return }
-                self.currentObservation = sendable?.observation
+                self.detectionInFlight = false
+                self.currentObservation = sendableObservation?.observation
                 self.landmarkPoints = points.isEmpty ? nil : points
                 self.smoothedLandmarks = self.smooth(points: points.isEmpty ? nil : points)
                 self.lastSampleBuffer = sendableSampleBuffer.buffer
                 self.currentYaw = yaw
+                self.isMouthOpen = mouthOpen
                 self.processCameraFrame()
             }
         }
@@ -123,42 +203,58 @@ final class FaceLandmarkDetector: ObservableObject {
 
     // MARK: - Person segmentation (real head silhouette for the blend mask)
 
-    /// On-device person-segmentation request (Vision, macOS 12+). The request is
-    /// created per call (it is non-Sendable and main-actor-bound) and driven from
-    /// the nonisolated camera delegate; `VNStatefulRequest` keeps temporal
-    /// stabilization by reusing the cached observation in the detector.
-    private let segmentationQueue = DispatchQueue(label: "FaceAlterApp.segmentation.queue")
-
     /// Most recent person-segmentation mask (grayscale 8-bit, white = person),
     /// full-frame normalized-space. Consumed by the blend mask so the overlay
     /// edge follows the real head/hair silhouette instead of a bbox ellipse.
     private var latestSegmentationMask: CGImage?
 
-    /// Runs person segmentation on the given sample buffer. Cheap when called
-    /// every frame but skips work when no buffer is available.
-    nonisolated func updatePersonSegmentation(sampleBuffer: CMSampleBuffer) {
-        guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
-        let req = VNGeneratePersonSegmentationRequest()
-        req.qualityLevel = .balanced
-        req.outputPixelFormat = kCVPixelFormatType_OneComponent8
-        var maskImage: CGImage?
-        segmentationQueue.sync {
-            let handler = VNImageRequestHandler(cvPixelBuffer: pixelBuffer, orientation: .up, options: [:])
-            try? handler.perform([req])
-            if let obs = req.results?.first as? VNPixelBufferObservation {
-                maskImage = FaceBlendRenderer.sharedCIContext.createCGImage(
-                    CIImage(cvPixelBuffer: obs.pixelBuffer),
-                    from: CIImage(cvPixelBuffer: obs.pixelBuffer).extent
-                )
-            }
-        }
-        Task { @MainActor [weak self] in
-            self?.latestSegmentationMask = maskImage
-        }
-    }
-
     /// Returns the current person-segmentation mask, if any.
     var personSegmentationMask: CGImage? { latestSegmentationMask }
+
+    /// Runs person segmentation for one camera frame (finding 2b).
+    ///
+    /// Same shape as `detect`: main-actor throttle/drop-when-busy gate, the
+    /// blocking Vision work in a detached task, the mask published on the
+    /// main actor. Throttled to ~5fps — the silhouette changes slower than
+    /// landmarks, and segmentation is the pricier request. Unlike landmarks,
+    /// the request object is REUSED across frames (see
+    /// `segmentationRequestBox`): that reuse is what gives Vision's temporal
+    /// stabilization.
+    func updatePersonSegmentation(sampleBuffer: CMSampleBuffer) {
+        guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+
+        let now = CACurrentMediaTime()
+        guard !segmentationInFlight, now - lastSegmentationStart >= 0.2 else { return }
+        segmentationInFlight = true
+        lastSegmentationStart = now
+
+        let box = segmentationRequestBox
+        let sendablePixelBuffer = SendablePixelBuffer(value: pixelBuffer)
+        Task.detached(priority: .userInitiated) { [box, sendablePixelBuffer] in
+            var maskImage: CGImage?
+            autoreleasepool {
+                guard let localPixelBuffer = sendablePixelBuffer.value else { return }
+                let handler = VNImageRequestHandler(cvPixelBuffer: localPixelBuffer,
+                                                   orientation: Self.liveBufferOrientation,
+                                                   options: [:])
+                do {
+                    try handler.perform([box.request])
+                    if let result = box.request.results?.first as? VNPixelBufferObservation {
+                        let ciImage = CIImage(cvPixelBuffer: result.pixelBuffer)
+                        maskImage = FaceBlendRenderer.sharedCIContext.createCGImage(ciImage, from: ciImage.extent)
+                    }
+                } catch {
+                    AppLogger.arkit.error("[ERROR] person segmentation failed: \(error.localizedDescription)")
+                }
+            }
+            // Always runs: releases the gate and publishes (or clears) the mask.
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                self.segmentationInFlight = false
+                self.latestSegmentationMask = maskImage
+            }
+        }
+    }
 
     func takeReferencePhoto() async {
         guard let observation = currentObservation,
@@ -185,7 +281,7 @@ final class FaceLandmarkDetector: ObservableObject {
     /// path (see `processCameraFrameForPreviewAndRecording`). `.warp` — the
     /// warp screen's blend loop appends its composed frames via `recordFrame`.
     func startVideoRecording(source: RecordingSource = .camera) {
-        guard videoRecorder == nil else { return }
+        guard videoRecorder == nil, !isRecordingVideo else { return }
         let recorder = VideoRecorder()
         let outputURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("FaceWarp_\(UUID().uuidString).mp4")
@@ -260,6 +356,14 @@ final class FaceLandmarkDetector: ObservableObject {
         guard wantsStyle || recordingFromCamera else {
             if styledPreviewImage != nil { styledPreviewImage = nil }
             return
+        }
+        // Throttle the full-frame render: the styled preview only needs
+        // ~20fps, so skip the render (and the CIFilter) on in-between frames
+        // when we are not recording. Recording still renders every frame —
+        // a movie needs them all.
+        if !recordingFromCamera {
+            let now = CACurrentMediaTime()
+            guard now - lastStyledPreviewTime >= 1.0 / 20.0 else { return }
         }
         guard let frame = Self.frameImage(from: lastSampleBuffer) else { return }
 

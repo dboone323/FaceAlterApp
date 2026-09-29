@@ -30,6 +30,14 @@ struct RealityKitOverlay: View {
         // from macOS 15, so no runtime availability gate is needed here — the
         // old `if #available(macOS 15.0, *)` branch was dead code whose `else`
         // could never execute.
+        // NOTE (finding 5): the mesh is built once in this content closure, so
+        // later changes to `points` do NOT rebuild it — the overlay is a
+        // snapshot of the landmarks at view-creation time. A live update would
+        // need the `RealityView { } update: { }` variant that removes and
+        // re-adds the mesh entity (e.g. via `content.entities`), but that API
+        // surface could not be compiler-verified here, so the live-update fix
+        // is deliberately deferred rather than guessed at. Confirm
+        // `RealityViewContent.entities` in Xcode before implementing.
         RealityView { content in
             guard let entity = Self.buildMeshEntity(points: points, observation: observation) else {
                 return
@@ -41,6 +49,7 @@ struct RealityKitOverlay: View {
         }
         .opacity(hasLoaded ? 1 : 0)
         .onAppear { hasLoaded = true }
+        .accessibilityIdentifier(UIElementID.Overlays.realityKitOverlay)
     }
 
     /// Builds a `ModelEntity` whose mesh is a triangle-fan surface over the

@@ -20,8 +20,8 @@ A sophisticated macOS application for real-time facial recognition, landmark det
 
 ## Requirements
 
-- **macOS**: 14.0 or later
-- **Xcode**: 15.0 or later (Swift 6)
+- **macOS**: 27.0 or later
+- **Xcode**: 27 or later (Swift 6.4)
 - **Hardware**: Mac with camera (built-in or external)
 
 ## Installation
@@ -178,8 +178,7 @@ FaceAlterApp/
 │   └── workflows/             # CI/CD automation
 ├── .swiftlint.yml             # Linting configuration
 ├── README.md                  # This file
-├── ARCHITECTURE.md            # Technical design document
-└── CHANGELOG.md               # Release notes
+└── ARCHITECTURE.md            # Technical design document
 ```
 
 ## Common Issues & Troubleshooting
@@ -206,7 +205,7 @@ FaceAlterApp/
 
 ## Contributing
 
-Contributions are welcome! Please see [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
+Contributions are welcome!
 
 ## License
 
@@ -220,7 +219,7 @@ Contributions are welcome! Please see [CONTRIBUTING.md](CONTRIBUTING.md) for gui
 
 ## Version History
 
-See [CHANGELOG.md](CHANGELOG.md) for detailed release notes.
+Release notes are tracked in the repository's commit history.
 
 ## Support
 
@@ -231,5 +230,5 @@ For issues, feature requests, or questions:
 
 ---
 
-**Last Updated**: July 2026
+**Last Updated**: September 2026
 **Status**: Active Development

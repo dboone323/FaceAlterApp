@@ -28,8 +28,10 @@ struct WarpScreen: View {
     @Binding var isPresented: Bool
 
     @State private var selectedFilter: FilterType = .none
+    @State private var selectedPreset: FacePresetType = .none
     @State private var settings = FaceBlendSettings()
     @State private var blendedImage: NSImage?
+    @State private var currentTelemetry = WarpExecutionTelemetry()
     @State private var isProcessing = false
     @State private var pendingUpdate = false
     @State private var showUploadError = false
@@ -37,33 +39,66 @@ struct WarpScreen: View {
     /// Panel drag offset so the Blend Settings popup can be moved out of the way
     /// of the live overlay (it otherwise sits over the face region).
     @State private var panelOffset = CGSize.zero
+    /// Offset captured when a panel drag begins. DragGesture.translation is
+    /// relative to the drag START, so adding it to the running offset on every
+    /// onChanged event compounds and the panel runs away. Instead each event's
+    /// translation is added to this drag-start snapshot, which is persisted
+    /// when the drag ends.
+    @State private var panelDragStartOffset = CGSize.zero
     /// Throttle for the per-frame warp: the live camera fires landmark updates
     /// ~30x/sec; re-warping every one is what caused the laggy refresh. We cap
     /// the automatic re-warp to ~20fps and let manual control changes bypass it.
     @State private var lastWarpTime: CFTimeInterval = 0
     private let warpInterval: CFTimeInterval = 1.0 / 20.0
 
+    // Phase 3 toggles & comparison slider
+    @State private var splitPosition: CGFloat = 0.5
+    @State private var isSplitViewEnabled = false
+    @State private var showLandmarks = true
+    @State private var show3DMesh = true
+
     var body: some View {
         ZStack {
-            CameraView(session: cameraModel.session)
+            if isSplitViewEnabled {
+                BeforeAfterSplitView(splitPosition: $splitPosition) {
+                    CameraView(session: cameraModel.session)
+                        .edgesIgnoringSafeArea(.all)
+                } altered: {
+                    if let image = blendedImage {
+                        Image(nsImage: image)
+                            .resizable()
+                            .scaledToFit()
+                            .edgesIgnoringSafeArea(.all)
+                            .accessibilityIdentifier(UIElementID.Warp.blendedImage)
+                            .accessibilityValue(currentTelemetry.accessibilitySummary)
+                    } else {
+                        CameraView(session: cameraModel.session)
+                            .edgesIgnoringSafeArea(.all)
+                    }
+                }
                 .edgesIgnoringSafeArea(.all)
-
-            if let image = blendedImage {
-                Image(nsImage: image)
-                    .resizable()
-                    .scaledToFit()
+            } else {
+                CameraView(session: cameraModel.session)
                     .edgesIgnoringSafeArea(.all)
+
+                if let image = blendedImage {
+                    Image(nsImage: image)
+                        .resizable()
+                        .scaledToFit()
+                        .edgesIgnoringSafeArea(.all)
+                        .accessibilityIdentifier(UIElementID.Warp.blendedImage)
+                        .accessibilityValue(currentTelemetry.accessibilitySummary)
+                }
             }
 
-            if let points = landmarkDetector.landmarkPoints {
+            if showLandmarks, let points = landmarkDetector.landmarkPoints {
                 LandmarkOverlay(points: points,
                                 observation: landmarkDetector.currentObservation)
                     .edgesIgnoringSafeArea(.all)
                     .allowsHitTesting(false)
+            }
 
-                // Phase 6: RealityKit 3D surface anchored to the same landmark
-                // cloud. Renders as a translucent form over the face; safe to
-                // show alongside the 2D stroke overlay.
+            if show3DMesh, let points = landmarkDetector.landmarkPoints {
                 RealityKitOverlay(points: points,
                                   observation: landmarkDetector.currentObservation)
                     .edgesIgnoringSafeArea(.all)
@@ -90,7 +125,7 @@ struct WarpScreen: View {
             }
 
             VStack(spacing: 12) {
-                HStack {
+                HStack(spacing: 8) {
                     Button {
                         isPresented = false
                     } label: {
@@ -99,7 +134,7 @@ struct WarpScreen: View {
                     .buttonStyle(.bordered)
                     .accessibilityLabel("Back")
                     .accessibilityHint("Close the warp screen and return to the camera view")
-                    .accessibilityIdentifier("warpScreenBackButton")
+                    .accessibilityIdentifier(UIElementID.Warp.backButton)
 
                     Button {
                         chooseReferencePhoto()
@@ -109,7 +144,45 @@ struct WarpScreen: View {
                     .buttonStyle(.bordered)
                     .accessibilityLabel("Upload Reference Photo")
                     .accessibilityHint("Select a photo from disk to use as the warp reference on this screen")
-                    .accessibilityIdentifier("warpScreenUploadReferenceButton")
+                    .accessibilityIdentifier(UIElementID.Warp.uploadReferenceButton)
+
+                    // Overlay & Comparison Toggles
+                    Button {
+                        isSplitViewEnabled.toggle()
+                    } label: {
+                        Image(systemName: isSplitViewEnabled ? "rectangle.split.2x1.fill" : "rectangle.split.2x1")
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityLabel("Toggle Before After Split")
+                    .accessibilityIdentifier(UIElementID.Warp.toggleSplitButton)
+
+                    Button {
+                        showLandmarks.toggle()
+                    } label: {
+                        Image(systemName: showLandmarks ? "point.3.filled.connected.trianglepath.dotted" : "point.3.connected.trianglepath.dotted")
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityLabel("Toggle Landmarks")
+                    .accessibilityIdentifier(UIElementID.Warp.toggleLandmarksButton)
+
+                    Button {
+                        show3DMesh.toggle()
+                    } label: {
+                        Image(systemName: show3DMesh ? "cube.transparent.fill" : "cube.transparent")
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityLabel("Toggle 3D Mesh")
+                    .accessibilityIdentifier(UIElementID.Warp.toggleMeshButton)
+
+                    // Live Telemetry HUD Badge
+                    Text(currentTelemetry.displayBadgeText)
+                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(Color.black.opacity(0.65))
+                        .foregroundColor(.white)
+                        .cornerRadius(8)
+                        .accessibilityIdentifier(UIElementID.Warp.telemetryBadge)
 
                     Spacer()
 
@@ -122,7 +195,7 @@ struct WarpScreen: View {
                         .buttonStyle(.bordered)
                         .accessibilityLabel("Open Last Recording")
                         .accessibilityHint("Open the directory containing the last recorded video")
-                        .accessibilityIdentifier("warpScreenOpenRecordingButton")
+                        .accessibilityIdentifier(UIElementID.Warp.openRecordingButton)
                     }
                 }
                 .padding(.horizontal)
@@ -143,13 +216,30 @@ struct WarpScreen: View {
                     .contentShape(Rectangle())
                     .accessibilityLabel("Blend Settings Panel")
                     .accessibilityHint("Drag to move this panel out of the way")
-                    .accessibilityIdentifier("warpScreenBlendSettingsPanel")
+                    .accessibilityIdentifier(UIElementID.Warp.blendSettingsPanel)
                     .gesture(DragGesture()
                         .onChanged { value in
-                            panelOffset = CGSize(width: panelOffset.width + value.translation.width,
-                                                 height: panelOffset.height + value.translation.height)
+                            panelOffset = CGSize(width: panelDragStartOffset.width + value.translation.width,
+                                                 height: panelDragStartOffset.height + value.translation.height)
+                        }
+                        .onEnded { _ in
+                            panelDragStartOffset = panelOffset
                         }
                     )
+
+                    // Presets Shelf
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Presets")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                        PresetCarouselView(selectedPreset: $selectedPreset) { preset in
+                            if preset != .none {
+                                referencePhotoStore.applyPreset(preset)
+                            }
+                            Task { await updateBlend() }
+                        }
+                        .accessibilityIdentifier(UIElementID.Warp.presetStrip)
+                    }
 
                     Picker("Filter", selection: $selectedFilter) {
                         ForEach(FilterType.allCases) { filter in
@@ -159,7 +249,7 @@ struct WarpScreen: View {
                     .pickerStyle(.segmented)
                     .accessibilityLabel("Filter Selection")
                     .accessibilityHint("Choose the image filter to apply")
-                    .accessibilityIdentifier("warpScreenFilterPicker")
+                    .accessibilityIdentifier(UIElementID.Warp.filterPicker)
 
                     Picker("Blend Mode", selection: $settings.mode) {
                         ForEach(FaceBlendMode.allCases) { mode in
@@ -168,7 +258,7 @@ struct WarpScreen: View {
                     }
                     .accessibilityLabel("Blend Mode Selection")
                     .accessibilityHint("Choose how to blend the warped face with the background")
-                    .accessibilityIdentifier("warpScreenBlendModePicker")
+                    .accessibilityIdentifier(UIElementID.Warp.blendModePicker)
 
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
@@ -180,6 +270,7 @@ struct WarpScreen: View {
                             .accessibilityLabel("Blend Strength")
                             .accessibilityValue(String(format: "%.2f", settings.strength))
                             .accessibilityHint("Adjust the blend strength from 0 to 1")
+                            .accessibilityIdentifier(UIElementID.Warp.strengthSlider)
                     }
 
                     VStack(alignment: .leading, spacing: 4) {
@@ -192,6 +283,7 @@ struct WarpScreen: View {
                             .accessibilityLabel("Edge Feather")
                             .accessibilityValue(String(format: "%.0f pixels", settings.edgeFeather))
                             .accessibilityHint("Adjust edge feathering from 0 to 50 pixels")
+                            .accessibilityIdentifier(UIElementID.Warp.edgeFeatherSlider)
                     }
 
                     VStack(alignment: .leading, spacing: 4) {
@@ -204,6 +296,7 @@ struct WarpScreen: View {
                             .accessibilityLabel("Image Brightness")
                             .accessibilityValue(String(format: "%+.2f", settings.brightness))
                             .accessibilityHint("Adjust brightness from -0.5 to 0.5")
+                            .accessibilityIdentifier(UIElementID.Warp.brightnessSlider)
                     }
 
                     VStack(alignment: .leading, spacing: 4) {
@@ -216,6 +309,7 @@ struct WarpScreen: View {
                             .accessibilityLabel("Image Contrast")
                             .accessibilityValue(String(format: "%.2f", settings.contrast))
                             .accessibilityHint("Adjust contrast from 0.5 to 1.5")
+                            .accessibilityIdentifier(UIElementID.Warp.contrastSlider)
                     }
 
                     VStack(alignment: .leading, spacing: 4) {
@@ -228,6 +322,7 @@ struct WarpScreen: View {
                             .accessibilityLabel("Color Temperature")
                             .accessibilityValue(String(format: "%+.2f", settings.temperature))
                             .accessibilityHint("Adjust color temperature from -1 (cool) to 1 (warm)")
+                            .accessibilityIdentifier(UIElementID.Warp.temperatureSlider)
                     }
 
                     Divider()
@@ -242,7 +337,7 @@ struct WarpScreen: View {
                     .disabled(blendedImage == nil)
                     .accessibilityLabel("Capture Still Photo")
                     .accessibilityHint("Save the current blended face image as a photo")
-                    .accessibilityIdentifier("warpScreenCaptureStillButton")
+                    .accessibilityIdentifier(UIElementID.Warp.captureStillButton)
 
                     Button {
                         if landmarkDetector.isRecordingVideo {
@@ -264,7 +359,7 @@ struct WarpScreen: View {
                     .controlSize(.large)
                     .accessibilityLabel(landmarkDetector.isRecordingVideo ? "Stop Video Recording" : "Start Video Recording")
                     .accessibilityHint(landmarkDetector.isRecordingVideo ? "Stop recording video of the warped face" : "Start recording video of the warped face")
-                    .accessibilityIdentifier("warpScreenRecordVideoButton")
+                    .accessibilityIdentifier(UIElementID.Warp.recordVideoButton)
                 }
                 .padding()
                 .frame(width: 260)
@@ -286,9 +381,18 @@ struct WarpScreen: View {
             return Alert(title: Text("Error"), message: Text("Unknown error"))
         }
         .task {
+            if selectedPreset != .none {
+                referencePhotoStore.applyPreset(selectedPreset)
+            }
             await updateBlend()
         }
         .onChange(of: selectedFilter) {
+            Task { await updateBlend() }
+        }
+        .onChange(of: selectedPreset) {
+            if selectedPreset != .none {
+                referencePhotoStore.applyPreset(selectedPreset)
+            }
             Task { await updateBlend() }
         }
         .onChange(of: landmarkDetector.landmarkPoints) {
@@ -334,13 +438,15 @@ struct WarpScreen: View {
         isProcessing = true
         repeat {
             pendingUpdate = false
-            let image = await FaceWarpCompositor.composeBlendedImage(
+            let (image, telemetry) = await FaceWarpCompositor.composeBlendedFrame(
                 referencePhotoStore: referencePhotoStore,
                 landmarkDetector: landmarkDetector,
                 settings: settings,
-                filter: selectedFilter
+                filter: selectedFilter,
+                preset: selectedPreset
             )
             self.blendedImage = image
+            self.currentTelemetry = telemetry
             if let image = image {
                 await processNewFrame(image)
             }

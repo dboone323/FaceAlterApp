@@ -264,8 +264,18 @@ final class WarpPipeline {
         computeEncoder.endEncoding()
         
         commandBuffer.commit()
+        // PERF (deferred): waitUntilCompleted stalls the calling thread for the
+        // whole GPU round trip. Making run() async with a completed-handler
+        // would overlap CPU/GPU work, but that restructures the API — the
+        // caller already isolates this on a detached task, so the stall is
+        // contained. Left synchronous deliberately.
         commandBuffer.waitUntilCompleted()
-        
+
+        // PERF (deferred): getBytes copies the full frame into [UInt8] and
+        // Data(outputBytes) below copies it a second time into the provider.
+        // Collapsing to one copy needs bytesNoCopy-style ownership of the
+        // readback buffer, which is unsafe to do blind against Metal-owned
+        // memory. Left as the safe double copy.
         var outputBytes = [UInt8](repeating: 0, count: destWidthInt * destHeightInt * 4)
         outTexture.getBytes(
             &outputBytes,
