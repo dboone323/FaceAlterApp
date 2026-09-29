@@ -43,21 +43,29 @@ enum PerspectiveMeshRenderer {
     /// `static let` keeps this sound under Swift 6 strict concurrency.
     private final class ReferenceTextureCache: @unchecked Sendable {
         private let lock = NSLock()
-        private var key: AnyObject?
+        private weak var key: AnyObject?
+        private var width: Int = 0
+        private var height: Int = 0
         private var bytes: [UInt8] = []
 
-        /// The cached decode for `key`, or `nil` on a miss (including first use).
-        func cachedBytes(for key: AnyObject) -> [UInt8]? {
+        /// The cached decode for `key` matching `width` x `height`, or `nil` on a miss.
+        func cachedBytes(for key: AnyObject, width: Int, height: Int) -> [UInt8]? {
             lock.lock()
             defer { lock.unlock() }
-            guard let current = self.key, current === key else { return nil }
+            guard let current = self.key,
+                  current === key,
+                  self.width == width,
+                  self.height == height,
+                  self.bytes.count == width * height * 4 else { return nil }
             return bytes
         }
 
-        func store(_ bytes: [UInt8], for key: AnyObject) {
+        func store(_ bytes: [UInt8], for key: AnyObject, width: Int, height: Int) {
             lock.lock()
             defer { lock.unlock() }
             self.key = key
+            self.width = width
+            self.height = height
             self.bytes = bytes
         }
     }
@@ -145,7 +153,7 @@ enum PerspectiveMeshRenderer {
         // A miss (first frame, or a new reference photo) decodes and stores.
         let key: AnyObject = cacheKey ?? reference
         let refPixels: [UInt8]
-        if let cached = referenceTextureCache.cachedBytes(for: key) {
+        if let cached = referenceTextureCache.cachedBytes(for: key, width: refW, height: refH) {
             refPixels = cached
         } else {
             var decoded = [UInt8](repeating: 0, count: refW * refH * 4)
@@ -154,7 +162,7 @@ enum PerspectiveMeshRenderer {
                                       bitsPerComponent: 8, bytesPerRow: refW * 4, space: cs,
                                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
             ctx.draw(reference, in: CGRect(x: 0, y: 0, width: refW, height: refH))
-            referenceTextureCache.store(decoded, for: key)
+            referenceTextureCache.store(decoded, for: key, width: refW, height: refH)
             refPixels = decoded
         }
         let uvPx: [CGPoint] = uv.map { uvp in

@@ -152,4 +152,20 @@ final class WarpPipelineTests: XCTestCase {
         XCTAssertEqual(first.image.width, second.image.width)
         XCTAssertEqual(first.image.height, second.image.height)
     }
+
+    func testRunWithNegativeOutputSizeThrowsTextureCreationFailed() {
+        let ref = TestFactory.cgImage(width: 32, height: 32, color: .cyan)
+        let src = [CGPoint(x: 0.2, y: 0.2), CGPoint(x: 0.8, y: 0.2),
+                   CGPoint(x: 0.5, y: 0.8), CGPoint(x: 0.5, y: 0.5)]
+        let dst = [CGPoint(x: 0.25, y: 0.25), CGPoint(x: 0.75, y: 0.22),
+                   CGPoint(x: 0.52, y: 0.78), CGPoint(x: 0.5, y: 0.5)]
+        let input = WarpPipeline.Input(
+            referenceImage: ref,
+            parameters: TPSWarpParameters(sourcePoints: src, destinationPoints: dst),
+            outputSize: CGSize(width: -32, height: -32)
+        )
+        XCTAssertThrowsError(try WarpPipeline.run(input)) { error in
+            XCTAssertEqual(error as? WarpPipeline.WarpError, .textureCreationFailed)
+        }
+    }
 }

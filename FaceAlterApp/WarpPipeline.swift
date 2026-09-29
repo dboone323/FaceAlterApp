@@ -108,6 +108,7 @@ final class WarpPipeline {
     nonisolated private static func createTexture(from cgImage: CGImage, device: MTLDevice) -> MTLTexture? {
         let width = cgImage.width
         let height = cgImage.height
+        guard width > 0, height > 0 else { return nil }
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(
             pixelFormat: .rgba8Unorm,
             width: width,
@@ -198,6 +199,11 @@ final class WarpPipeline {
             throw WarpError.textureCreationFailed
         }
         
+        guard destWidth.isFinite, destHeight.isFinite,
+              Int(destWidth) > 0, Int(destHeight) > 0 else {
+            AppLogger.logError(AppLogger.warping, category: "outputTextureCreation", message: "Invalid output texture dimensions: \(destWidth)x\(destHeight)")
+            throw WarpError.textureCreationFailed
+        }
         let destWidthInt = Int(destWidth)
         let destHeightInt = Int(destHeight)
         

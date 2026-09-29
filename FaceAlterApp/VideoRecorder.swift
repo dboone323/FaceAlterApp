@@ -42,8 +42,16 @@ public actor VideoRecorder {
             return
         }
 
+        guard size.width.isFinite, size.height.isFinite else {
+            AppLogger.logError(AppLogger.recording, category: "initialization", message: "Non-finite recording size: \(size.width)x\(size.height)")
+            return
+        }
         let width = Int(size.width) & ~1
         let height = Int(size.height) & ~1
+        guard width >= 2, height >= 2 else {
+            AppLogger.logError(AppLogger.recording, category: "initialization", message: "Invalid recording dimensions: \(width)x\(height)")
+            return
+        }
 
         let settings: [String: Any] = [
             AVVideoCodecKey: AVVideoCodecType.h264,
