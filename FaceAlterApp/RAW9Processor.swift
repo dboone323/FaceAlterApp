@@ -82,6 +82,36 @@ enum RAW9Processor {
         return renderedImage(from: filter)
     }
 
+    static let supportedRAWExtensions: Set<String> = [
+        "dng", "raw", "arw", "cr2", "cr3", "nef", "orf", "raf", "rw2"
+    ]
+
+    /// Returns `true` when `url` has a recognized camera RAW file extension (e.g. `.dng`, `.raw`).
+    static func isRAWFile(_ url: URL) -> Bool {
+        supportedRAWExtensions.contains(url.pathExtension.lowercased())
+    }
+
+    /// Applies the RAW9 tone-mapping, highlight recovery, shadow boost, vibrance,
+    /// and luminance sharpening pipeline to any `CIImage`.
+    static func applyRAW9ToneMapping(to ciImage: CIImage) -> CIImage {
+        let toneMapped = ciImage.applyingFilter("CIHighlightShadowAdjust", parameters: [
+            "inputShadowAmount": 0.28,
+            "inputHighlightAmount": 0.82
+        ])
+        let vibrant = toneMapped.applyingFilter("CIVibrance", parameters: [
+            "inputAmount": 0.18
+        ])
+        let contrasted = vibrant.applyingFilter("CIColorControls", parameters: [
+            "inputContrast": 1.08,
+            "inputBrightness": 0.01,
+            "inputSaturation": 1.04
+        ])
+        return contrasted.applyingFilter("CISharpenLuminance", parameters: [
+            "inputSharpness": 0.45,
+            "inputRadius": 1.6
+        ])
+    }
+
     private static func supportsDecoderVersion9(filter: CIRAWFilter) -> Bool {
         let supported = filter.supportedDecoderVersions
         return supported.contains(CIRAWDecoderVersion.version9)

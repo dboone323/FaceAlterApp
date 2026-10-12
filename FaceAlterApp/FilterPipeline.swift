@@ -61,11 +61,7 @@ struct FilterPipeline {
                 "inputBrightness": 0.04
             ])
         case .raw9:
-            // Intentionally a no-op: real RAW9 decoding needs the original
-            // file URL (see processedRAW9Image(for:) below), but this function
-            // only receives a decoded NSImage. Wiring a RAW9 path through here
-            // is deferred rather than guessing at a lossy conversion.
-            break
+            ciImage = RAW9Processor.applyRAW9ToneMapping(to: ciImage)
         }
 
         guard let outputCG = Self.sharedContext.createCGImage(ciImage, from: ciImage.extent) else {

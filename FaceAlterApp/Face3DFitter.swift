@@ -14,11 +14,11 @@ struct Face3DFitter {
     /// Canonical 3D anchors (frontal space) used as correspondence points.
     /// Order matches `observed` landmarks passed to `fit`.
     static let anchors: [Face3DModel.Vertex3D] = [
-        Face3DModel.Vertex3D(x: -0.35, y:  0.30, z: 0.30), // left eye center
-        Face3DModel.Vertex3D(x:  0.35, y:  0.30, z: 0.30), // right eye center
-        Face3DModel.Vertex3D(x:  0.0,  y: -0.05, z: 0.35), // nose tip
+        Face3DModel.Vertex3D(x: -0.35, y: 0.30, z: 0.30), // left eye center
+        Face3DModel.Vertex3D(x: 0.35, y: 0.30, z: 0.30), // right eye center
+        Face3DModel.Vertex3D(x: 0.0, y: -0.05, z: 0.35), // nose tip
         Face3DModel.Vertex3D(x: -0.40, y: -0.55, z: 0.15), // left mouth corner
-        Face3DModel.Vertex3D(x:  0.40, y: -0.55, z: 0.15), // right mouth corner
+        Face3DModel.Vertex3D(x: 0.40, y: -0.55, z: 0.15), // right mouth corner
     ]
 
     /// Fits the pose that best maps the canonical anchors onto `observed`.

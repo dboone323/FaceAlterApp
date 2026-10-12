@@ -67,4 +67,21 @@ final class RAW9ProcessorTests: XCTestCase {
         XCTAssertNil(RAW9Processor.processedImage(pixelBuffer: buffer, properties: props),
                      "A non-RAW pixel buffer with custom properties must yield nil gracefully")
     }
+
+    func testIsRAWFileRecognizesExtensions() {
+        XCTAssertTrue(RAW9Processor.isRAWFile(URL(fileURLWithPath: "/tmp/sample.dng")))
+        XCTAssertTrue(RAW9Processor.isRAWFile(URL(fileURLWithPath: "/tmp/sample.RAW")))
+        XCTAssertTrue(RAW9Processor.isRAWFile(URL(fileURLWithPath: "/tmp/sample.arw")))
+        XCTAssertFalse(RAW9Processor.isRAWFile(URL(fileURLWithPath: "/tmp/sample.jpg")))
+        XCTAssertFalse(RAW9Processor.isRAWFile(URL(fileURLWithPath: "/tmp/sample.png")))
+    }
+
+    func testApplyRAW9ToneMappingProducesValidCIImage() {
+        let cg = TestFactory.faceCGImage(width: 64, height: 64)
+        let inputCI = CIImage(cgImage: cg)
+        let outputCI = RAW9Processor.applyRAW9ToneMapping(to: inputCI)
+        XCTAssertFalse(outputCI.extent.isEmpty)
+        let rendered = FaceBlendRenderer.sharedCIContext.createCGImage(outputCI, from: inputCI.extent)
+        XCTAssertNotNil(rendered)
+    }
 }

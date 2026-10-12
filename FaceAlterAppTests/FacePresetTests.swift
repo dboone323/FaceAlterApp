@@ -134,6 +134,25 @@ final class FacePresetTests: XCTestCase {
         XCTAssertEqual(catPoints.count, 68)
         XCTAssertGreaterThan(catPoints[36].y, points68[36].y, "Cat preset must tilt eye corners upward")
         XCTAssertGreaterThan(catPoints[45].y, points68[45].y, "Cat preset must tilt eye corners upward")
+
+        // 5. Dog Morph: Nose tip lowers and cheeks plump outward
+        let dogPoints = PresetMorphEngine.deform(points: points68, preset: .dog, intensity: 1.0)
+        XCTAssertEqual(dogPoints.count, 68)
+        XCTAssertLessThan(dogPoints[33].y, points68[33].y, "Dog preset must pull nose tip downward")
+
+        // 6. Generic fallback morphs (non-68 point clouds)
+        let points5: [CGPoint] = [
+            CGPoint(x: 0.3, y: 0.65),
+            CGPoint(x: 0.7, y: 0.65),
+            CGPoint(x: 0.5, y: 0.48),
+            CGPoint(x: 0.35, y: 0.28),
+            CGPoint(x: 0.65, y: 0.28)
+        ]
+        for preset in [FacePresetType.male, .female, .alien, .dog, .cat] {
+            let deformed = PresetMorphEngine.deform(points: points5, preset: preset, intensity: 1.0)
+            XCTAssertEqual(deformed.count, points5.count)
+            XCTAssertNotEqual(deformed, points5, "\(preset.rawValue) fallback morph must shift landmarks")
+        }
     }
 
     // MARK: - Procedural AR Feature Rendering
@@ -142,50 +161,58 @@ final class FacePresetTests: XCTestCase {
         let size = CGSize(width: 400, height: 400)
         let cs = CGColorSpaceCreateDeviceRGB()
 
-        let points: [CGPoint] = [
+        let points5: [CGPoint] = [
             CGPoint(x: 0.35, y: 0.60),
             CGPoint(x: 0.65, y: 0.60),
             CGPoint(x: 0.50, y: 0.45),
             CGPoint(x: 0.38, y: 0.30),
             CGPoint(x: 0.62, y: 0.30)
         ]
+        let points68 = (0..<68).map { i -> CGPoint in
+            let t = CGFloat(i) / 67.0
+            return CGPoint(x: 0.25 + 0.5 * t, y: 0.25 + 0.5 * (1.0 - abs(t - 0.5)))
+        }
 
-        for preset in [FacePresetType.dog, .cat, .alien] {
-            let ctx = CGContext(data: nil, width: Int(size.width), height: Int(size.height),
-                                bitsPerComponent: 8, bytesPerRow: Int(size.width) * 4,
-                                space: cs,
-                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        for cloud in [points5, points68] {
+            for preset in [FacePresetType.dog, .cat, .alien, .male, .female, .none] {
+                let ctx = CGContext(data: nil, width: Int(size.width), height: Int(size.height),
+                                    bitsPerComponent: 8, bytesPerRow: Int(size.width) * 4,
+                                    space: cs,
+                                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
 
-            ARFeatureRenderer.drawFeatures(
-                in: ctx,
-                size: size,
-                points: points,
-                observation: nil,
-                preset: preset,
-                mouthOpen: true
-            )
+                ARFeatureRenderer.drawFeatures(
+                    in: ctx,
+                    size: size,
+                    points: cloud,
+                    observation: nil,
+                    preset: preset,
+                    mouthOpen: true
+                )
 
-            let renderedImage = ctx.makeImage()
-            XCTAssertNotNil(renderedImage, "Must successfully generate CGImage for \(preset.rawValue)")
+                let renderedImage = ctx.makeImage()
+                XCTAssertNotNil(renderedImage, "Must successfully generate CGImage for \(preset.rawValue)")
 
-            // Verify non-zero alpha pixels exist in the rendered AR features
-            guard let img = renderedImage,
-                  let dataProvider = img.dataProvider,
-                  let data = dataProvider.data,
-                  let ptr = CFDataGetBytePtr(data) else {
-                XCTFail("Failed to read image pixel data for \(preset.rawValue)")
-                continue
-            }
+                guard preset == .dog || preset == .cat || preset == .alien else { continue }
 
-            var hasColoredPixels = false
-            let totalBytes = CFDataGetLength(data)
-            for i in stride(from: 3, to: totalBytes, by: 4) { // check alpha channel
-                if ptr[i] > 20 {
-                    hasColoredPixels = true
-                    break
+                // Verify non-zero alpha pixels exist in the rendered AR features
+                guard let img = renderedImage,
+                      let dataProvider = img.dataProvider,
+                      let data = dataProvider.data,
+                      let ptr = CFDataGetBytePtr(data) else {
+                    XCTFail("Failed to read image pixel data for \(preset.rawValue)")
+                    continue
                 }
+
+                var hasColoredPixels = false
+                let totalBytes = CFDataGetLength(data)
+                for i in stride(from: 3, to: totalBytes, by: 4) { // check alpha channel
+                    if ptr[i] > 20 {
+                        hasColoredPixels = true
+                        break
+                    }
+                }
+                XCTAssertTrue(hasColoredPixels, "AR feature renderer must draw visible pixels for \(preset.rawValue)")
             }
-            XCTAssertTrue(hasColoredPixels, "AR feature renderer must draw visible pixels for \(preset.rawValue)")
         }
     }
 

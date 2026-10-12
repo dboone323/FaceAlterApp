@@ -33,7 +33,7 @@ public struct PresetCarouselView: View {
                                             .stroke(isSelected ? Color.white : Color.white.opacity(0.2), lineWidth: isSelected ? 2 : 1)
                                     )
 
-                                Image(systemName: iconName(for: preset))
+                                Image(systemName: preset.systemIcon)
                                     .font(.system(size: 20))
                                     .foregroundColor(isSelected ? .white : .white.opacity(0.85))
                             }
@@ -53,17 +53,6 @@ public struct PresetCarouselView: View {
                 }
             }
             .padding(.horizontal, 8)
-        }
-    }
-
-    private func iconName(for preset: FacePresetType) -> String {
-        switch preset {
-        case .none: return "person.crop.circle"
-        case .male: return "figure.stand"
-        case .female: return "figure.dress.line.vertical.figure"
-        case .alien: return "sparkles"
-        case .dog: return "pawprint.fill"
-        case .cat: return "heart.fill"
         }
     }
 }

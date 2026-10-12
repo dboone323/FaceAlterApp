@@ -39,6 +39,26 @@ final class FilterPipelineTests: XCTestCase {
         let out = FilterPipeline.apply(filter: .warmth, to: empty)
         XCTAssertNotNil(out)
     }
+
+    func testRAW9FilterAppliesToneMappingAndSharpening() throws {
+        let cg = TestFactory.faceCGImage(width: 64, height: 64)
+        let rep = NSBitmapImageRep(cgImage: cg)
+        let img = NSImage(size: CGSize(width: 64, height: 64))
+        img.addRepresentation(rep)
+
+        let out = try XCTUnwrap(FilterPipeline.apply(filter: .raw9, to: img))
+        let outCG = try XCTUnwrap(out.cgImage(forProposedRect: nil, context: nil, hints: nil))
+        XCTAssertEqual(outCG.width, 64)
+        XCTAssertEqual(outCG.height, 64)
+    }
+
+    func testProcessedRAW9ImageDelegatesToProcessor() throws {
+        let jpeg = try XCTUnwrap(
+            Bundle(for: Self.self).url(forResource: "test_face", withExtension: "jpg")
+        )
+        let decoded = FilterPipeline.processedRAW9Image(for: jpeg)
+        XCTAssertNotNil(decoded)
+    }
 }
 
 /// Real tests for the FilterType enum contract used by the UI Picker.

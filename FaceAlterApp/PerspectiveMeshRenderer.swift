@@ -144,8 +144,8 @@ enum PerspectiveMeshRenderer {
     // MARK: - Shell builders
 
     private static func makeFaceShell(pts: [CGPoint], uv: [CGPoint], shade: [Float],
-                                       model: Face3DModel, reference: CGImage,
-                                       cacheKey: AnyObject? = nil) -> Shell? {
+                                      model: Face3DModel, reference: CGImage,
+                                      cacheKey: AnyObject? = nil) -> Shell? {
         let refW = reference.width, refH = reference.height
         guard refW > 0, refH > 0 else { return nil }
         // The reference texture is static across frames: reuse the decoded

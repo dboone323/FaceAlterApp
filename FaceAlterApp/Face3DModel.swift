@@ -161,7 +161,7 @@ struct Face3DModel {
     ///   - f: focal length in normalized half-height units (e.g. 1.5 ≈ 50mm equiv).
     ///   - dist: camera distance (normalized units).
     func projectedPoints(pose: Pose, size: CGSize, f: Float = 1.5, dist: Float = 3.0,
-                          expression: Expression = Expression()) -> [CGPoint] {
+                         expression: Expression = Expression()) -> [CGPoint] {
         let cs = cos(pose.yaw), sn = sin(pose.yaw)
         let cp = cos(pose.pitch), sp = sin(pose.pitch)
         let cr = cos(pose.roll), sr = sin(pose.roll)

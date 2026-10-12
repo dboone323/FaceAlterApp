@@ -196,7 +196,13 @@ struct ContentView: View {
         }
         .task {
             cameraModel.setLandmarkDetector(landmarkDetector)
-            cameraModel.start()
+            let env = ProcessInfo.processInfo.environment
+            let isTestEnvironment = env["FACEALTER_TEST_MODE"] == "1"
+                || env["FACEALTER_UI_TEST"] == "1"
+                || UserDefaults.standard.string(forKey: "testPhoto") != nil
+            if !isTestEnvironment {
+                cameraModel.start()
+            }
             landmarkDetector.cameraModel = cameraModel
             landmarkDetector.referencePhotoStore = referencePhotoStore
             #if DEBUG
@@ -225,7 +231,7 @@ struct ContentView: View {
 
     private func choosePhoto() {
         let openPanel = NSOpenPanel()
-        openPanel.allowedContentTypes = [.image]
+        openPanel.allowedContentTypes = [.image, .rawImage]
         openPanel.allowsMultipleSelection = false
         openPanel.canChooseDirectories = false
         openPanel.begin { response in
@@ -236,13 +242,18 @@ struct ContentView: View {
     }
 
     private func processSelectedPhoto(at url: URL) {
-        guard let nsImage = NSImage(contentsOf: url) else {
+        let loadedImage: NSImage? = if RAW9Processor.isRAWFile(url) {
+            RAW9Processor.processedImage(for: url) ?? NSImage(contentsOf: url)
+        } else {
+            NSImage(contentsOf: url)
+        }
+        guard let nsImage = loadedImage else {
             AppLogger.logError(AppLogger.photoProcessing, category: "loadImage", message: "Failed to load image from \(url.path)")
             errorAlert = (title: "Load Error", message: "Could not load image from file")
             showErrorAlert = true
             return
         }
-        
+
         guard let cgImage = nsImage.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
             AppLogger.logError(AppLogger.photoProcessing, category: "convertImage", message: "Failed to convert NSImage to CGImage from \(url.path)")
             errorAlert = (title: "Format Error", message: "Could not convert image format")

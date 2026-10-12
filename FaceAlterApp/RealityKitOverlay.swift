@@ -17,35 +17,41 @@ import Vision
 /// simple 3D volume (z = 0 plane, y flipped to match SwiftUI/RealityKit's
 /// top-left convention) so the mesh renders upright.
 struct RealityKitOverlay: View {
+    private static let meshEntityName = "faceOverlayMesh"
+    private static let lightEntityName = "faceOverlayLight"
+
     /// Normalized landmark points ([0,1], bottom-left origin).
     let points: [CGPoint]
     /// Optional tracked observation for richer region geometry.
     var observation: VNFaceObservation? = nil
+    /// Optional expression state so the 3D overlay mesh reacts to mouth/brow/smile changes.
+    var expression: Face3DModel.Expression = .init()
 
     /// Camera-like perspective so the mesh has depth shading.
     @State private var hasLoaded = false
 
     var body: some View {
-        // The app's deployment floor is macOS 27, and RealityView is available
-        // from macOS 15, so no runtime availability gate is needed here — the
-        // old `if #available(macOS 15.0, *)` branch was dead code whose `else`
-        // could never execute.
-        // NOTE (finding 5): the mesh is built once in this content closure, so
-        // later changes to `points` do NOT rebuild it — the overlay is a
-        // snapshot of the landmarks at view-creation time. A live update would
-        // need the `RealityView { } update: { }` variant that removes and
-        // re-adds the mesh entity (e.g. via `content.entities`), but that API
-        // surface could not be compiler-verified here, so the live-update fix
-        // is deliberately deferred rather than guessed at. Confirm
-        // `RealityViewContent.entities` in Xcode before implementing.
         RealityView { content in
-            guard let entity = Self.buildMeshEntity(points: points, observation: observation) else {
-                return
-            }
             let light = PointLight()
+            light.name = Self.lightEntityName
             light.position = [0, 0, 2]
             content.add(light)
-            content.add(entity)
+            if let entity = Self.buildMeshEntity(points: points,
+                                                 observation: observation,
+                                                 expression: expression) {
+                entity.name = Self.meshEntityName
+                content.add(entity)
+            }
+        } update: { content in
+            if let existing = content.entities.first(where: { $0.name == Self.meshEntityName }) {
+                content.remove(existing)
+            }
+            if let updated = Self.buildMeshEntity(points: points,
+                                                  observation: observation,
+                                                  expression: expression) {
+                updated.name = Self.meshEntityName
+                content.add(updated)
+            }
         }
         .opacity(hasLoaded ? 1 : 0)
         .onAppear { hasLoaded = true }
@@ -53,14 +59,16 @@ struct RealityKitOverlay: View {
     }
 
     /// Builds a `ModelEntity` whose mesh is a triangle-fan surface over the
-    /// landmark cloud. Returns `nil` when there are too few points to form a
-    /// surface (avoids an empty/NaN mesh that RealityKit would reject).
+    /// landmark cloud, modulated by `expression`. Returns `nil` when there are
+    /// too few points to form a surface (avoids an empty/NaN mesh that
+    /// RealityKit would reject).
     ///
     /// Inherits the struct's main-actor isolation (RealityKit's mesh APIs are
     /// main-actor), so callers — including the unit tests, which run
     /// `@MainActor` — must be on the main actor.
     static func buildMeshEntity(points: [CGPoint],
-                                observation: VNFaceObservation?) -> ModelEntity? {
+                                observation: VNFaceObservation?,
+                                expression: Face3DModel.Expression = .init()) -> ModelEntity? {
         let cloud = points.isEmpty
             ? (observation?.landmarks?.allPoints?.normalizedPoints ?? []).map { p in
                 CGPoint(x: p.x, y: p.y)
@@ -69,11 +77,25 @@ struct RealityKitOverlay: View {
 
         guard cloud.count >= 3 else { return nil }
 
-        // Project into a centered, top-left-y 3D space scaled to [-1,1].
+        // Project into a centered, top-left-y 3D space scaled to [-1,1], with
+        // expression morphing for jaw/mouth opening, smile lift, and brow raise.
+        let jawDrop = expression.mouthOpen * 0.08 + expression.jawOpen * 0.06
+        let smileLift = expression.smile * 0.04
+        let browLift = expression.browRaise * 0.04
+
         let positions: [simd_float3] = cloud.map { p in
-            let nx = (p.x - 0.5) * 2
-            let ny = (0.5 - p.y) * 2
-            return simd_float3(Float(nx), Float(ny), 0)
+            let nx = Float((p.x - 0.5) * 2)
+            var ny = Float((0.5 - p.y) * 2)
+            if ny < -0.15 {
+                ny -= jawDrop * abs(ny)
+            }
+            if abs(nx) > 0.15 && ny < 0.0 && ny > -0.45 {
+                ny += smileLift
+            }
+            if ny > 0.25 {
+                ny += browLift
+            }
+            return simd_float3(nx, ny, 0)
         }
 
         // Centroid for a triangle-fan cap so the cloud becomes a filled surface.
@@ -102,7 +124,9 @@ struct RealityKitOverlay: View {
             color: .init(red: 0.2, green: 0.8, blue: 1.0, alpha: 0.55),
             isMetallic: false
         )
-        return ModelEntity(mesh: mesh, materials: [material])
+        let entity = ModelEntity(mesh: mesh, materials: [material])
+        entity.name = Self.meshEntityName
+        return entity
     }
 }
 

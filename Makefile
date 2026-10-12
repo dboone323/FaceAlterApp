@@ -11,7 +11,7 @@ RESULT      := build/FaceAlterApp.xcresult
 COVERAGE_MIN := 88.0
 DERIVED_DATA := build/DerivedData
 
-.PHONY: build test ci clean coverage test-deep test-ui xcresult-summary
+.PHONY: build test ci clean coverage test-deep test-ui xcresult-summary lint format stress-test
 build:
 	xcodebuild -scheme $(SCHEME) -configuration $(CONFIG) \
 	  -destination '$(DESTINATION)' -derivedDataPath $(DERIVED_DATA) build
@@ -41,6 +41,19 @@ test-ui:
 	  -destination '$(DESTINATION)' -derivedDataPath $(DERIVED_DATA) -resultBundlePath build/FaceAlterApp-UITests.xcresult
 	@./Tools/scripts/xcresult-report.sh build/FaceAlterApp-UITests.xcresult
 
+# ThreadSanitizer unit stress test runner
+stress-test:
+	xcodebuild test -scheme FaceAlterApp -testPlan FaceAlterApp-UnitTests \
+	  -destination 'platform=macOS' -derivedDataPath ./build/DerivedData -enableThreadSanitizer YES
+
+# Static analysis via SwiftLint
+lint:
+	swiftlint lint --quiet
+
+# Source formatting via SwiftFormat
+format:
+	swiftformat FaceAlterApp FaceAlterAppTests FaceAlterAppUITests
+
 # Inspect latest test results bundle
 xcresult-summary:
 	@./Tools/scripts/xcresult-report.sh
@@ -55,9 +68,10 @@ coverage:
 	echo "FaceAlterApp.app line coverage: $$pct% (minimum $(COVERAGE_MIN)%)"; \
 	awk -v p="$$pct" -v m="$(COVERAGE_MIN)" 'BEGIN { if (p+0 < m+0) { printf "COVERAGE GATE FAILED: %s%% < %s%%\n", p, m; exit 1 } print "COVERAGE GATE PASSED" }'
 
-ci: build test coverage
+ci: lint build test coverage
 
 clean:
 	xcodebuild -scheme $(SCHEME) -configuration $(CONFIG) clean
 	rm -rf $(RESULT) build/FaceAlterApp-UnitTests.xcresult build/FaceAlterApp-UITests.xcresult $(DERIVED_DATA)
+
 

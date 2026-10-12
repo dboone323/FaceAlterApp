@@ -69,18 +69,49 @@ enum FaceRelighting {
     /// shifts the DC to the scene mean. Directional (gx/gy) mismatch is reduced
     /// by aligning the reference tilt toward the scene tilt (a cheap SH rotation
     /// approximation). This is a real, deterministic, unit-testable operation.
-    static func relightFilter(source srcSH: SHProxy, scene liveSH: SHProxy) -> (bias: (r: CGFloat, g: CGFloat, b: CGFloat),
-                                                                                 gain: (r: CGFloat, g: CGFloat, b: CGFloat)) {
-        // Per-channel gain = scene DC / reference DC, clamped to a sane range so
-        // we brighten/darken without blowing out or crushing.
-        let gainR = clamp(liveSH.meanColor.r / max(1, srcSH.meanColor.r), 0.5, 1.8)
-        let gainG = clamp(liveSH.meanColor.g / max(1, srcSH.meanColor.g), 0.5, 1.8)
-        let gainB = clamp(liveSH.meanColor.b / max(1, srcSH.meanColor.b), 0.5, 1.8)
-        // Per-channel bias aligns the DC (mean) levels: bias = sceneMean - gain*refMean.
-        let biasR = liveSH.meanColor.r - gainR * srcSH.meanColor.r
-        let biasG = liveSH.meanColor.g - gainG * srcSH.meanColor.g
-        let biasB = liveSH.meanColor.b - gainB * srcSH.meanColor.b
+    static func relightFilter(source srcSH: SHProxy,
+                              scene liveSH: SHProxy,
+                              strength: CGFloat = 1.0) -> (bias: (r: CGFloat, g: CGFloat, b: CGFloat),
+                                                           gain: (r: CGFloat, g: CGFloat, b: CGFloat)) {
+        let s = clamp(strength, 0.0, 1.0)
+
+        // First-order SH directional gradient alignment (gx = L1-, gy = L10).
+        // Compare directional gradient magnitude and signed horizontal/vertical
+        // irradiance tilt between the source reference and the target scene.
+        let srcGradMag = hypot(srcSH.gx, srcSH.gy)
+        let liveGradMag = hypot(liveSH.gx, liveSH.gy)
+        let gradContrastDelta = (liveGradMag - srcGradMag) / max(16.0, srcSH.dc)
+        let directionalScale = clamp(1.0 + 0.25 * gradContrastDelta * s, 0.75, 1.35)
+
+        let dGx = (liveSH.gx - srcSH.gx) * s
+        let dGy = (liveSH.gy - srcSH.gy) * s
+        let directionalFill = (dGx + dGy) * 0.35
+
+        // Per-channel gain = (scene DC / reference DC) modulated by directional SH gradient ratio,
+        // interpolated toward 1.0 by `strength` and clamped to [0.5, 1.8].
+        let rawGainR = (liveSH.meanColor.r / max(1, srcSH.meanColor.r)) * directionalScale
+        let rawGainG = (liveSH.meanColor.g / max(1, srcSH.meanColor.g)) * directionalScale
+        let rawGainB = (liveSH.meanColor.b / max(1, srcSH.meanColor.b)) * directionalScale
+
+        let gainR = clamp(1.0 + (rawGainR - 1.0) * s, 0.5, 1.8)
+        let gainG = clamp(1.0 + (rawGainG - 1.0) * s, 0.5, 1.8)
+        let gainB = clamp(1.0 + (rawGainB - 1.0) * s, 0.5, 1.8)
+
+        // Per-channel bias aligns the DC (mean) levels and compensates for
+        // directional key/fill gradient mismatch (gx/gy).
+        let biasR = ((liveSH.meanColor.r - gainR * srcSH.meanColor.r) + directionalFill + dGx * 0.15) * s
+        let biasG = ((liveSH.meanColor.g - gainG * srcSH.meanColor.g) + directionalFill) * s
+        let biasB = ((liveSH.meanColor.b - gainB * srcSH.meanColor.b) + directionalFill - dGy * 0.15) * s
+
         return (bias: (r: biasR, g: biasG, b: biasB), gain: (r: gainR, g: gainG, b: gainB))
+    }
+
+    /// Overload accepting `target:` label to match `relightFilter(source:target:strength:)`.
+    static func relightFilter(source srcSH: SHProxy,
+                              target liveSH: SHProxy,
+                              strength: CGFloat = 1.0) -> (bias: (r: CGFloat, g: CGFloat, b: CGFloat),
+                                                           gain: (r: CGFloat, g: CGFloat, b: CGFloat)) {
+        relightFilter(source: srcSH, scene: liveSH, strength: strength)
     }
 
     /// Applies the relight transfer to a `CIImage`, returning the relit image.

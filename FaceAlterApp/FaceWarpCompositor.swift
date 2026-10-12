@@ -512,8 +512,8 @@ enum FaceWarpCompositor {
     /// the relit `CGImage`. The transfer (per-channel affine) is a real SH-based
     /// relight of the reference texture so it matches the live scene lighting.
     private static func relightCGImage(_ cg: CGImage,
-                                      transfer: (bias: (r: CGFloat, g: CGFloat, b: CGFloat),
-                                                 gain: (r: CGFloat, g: CGFloat, b: CGFloat))) -> CGImage? {
+                                       transfer: (bias: (r: CGFloat, g: CGFloat, b: CGFloat),
+                                                  gain: (r: CGFloat, g: CGFloat, b: CGFloat))) -> CGImage? {
         let src = CIImage(cgImage: cg)
         let relit = FaceRelighting.relight(source: src, transfer: transfer)
         return FaceBlendRenderer.sharedCIContext.createCGImage(relit, from: src.extent)

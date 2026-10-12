@@ -498,7 +498,7 @@ struct WarpScreen: View {
 
     private func chooseReferencePhoto() {
         let openPanel = NSOpenPanel()
-        openPanel.allowedContentTypes = [.image]
+        openPanel.allowedContentTypes = [.image, .rawImage]
         openPanel.allowsMultipleSelection = false
         openPanel.canChooseDirectories = false
         openPanel.begin { response in
@@ -509,10 +509,15 @@ struct WarpScreen: View {
     }
 
     private func processReferencePhoto(at url: URL) {
-        guard let nsImage = NSImage(contentsOf: url),
+        let loadedImage: NSImage? = if RAW9Processor.isRAWFile(url) {
+            RAW9Processor.processedImage(for: url) ?? NSImage(contentsOf: url)
+        } else {
+            NSImage(contentsOf: url)
+        }
+        guard let nsImage = loadedImage,
               let cgImage = nsImage.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
             uploadError = (title: "Load Error",
-                           message: "Could not load that image file. Use a standard PNG or JPEG photo.")
+                           message: "Could not load that image file. Use a standard PNG, JPEG, or RAW photo.")
             showUploadError = true
             return
         }

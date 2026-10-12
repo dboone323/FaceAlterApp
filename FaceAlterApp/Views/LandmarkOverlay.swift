@@ -19,7 +19,7 @@ struct LandmarkOverlay: View {
     static let accessibilityIdentifier = UIElementID.Overlays.landmarkOverlay
 
     var body: some View {
-        GeometryReader { proxy in
+        GeometryReader { _ in
             Canvas { context, size in
                 if let obs = observation, let lm = obs.landmarks {
                     let b = obs.boundingBox

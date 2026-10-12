@@ -128,6 +128,36 @@ final class PerspectiveEvidenceTests: XCTestCase {
         }
     }
 
+    func testRelightFilterIncorporatesDirectionalSHGradients() {
+        let w = 32, h = 32
+        var leftLitRGBA = [UInt8](repeating: 0, count: w * h * 4)
+        var rightLitRGBA = [UInt8](repeating: 0, count: w * h * 4)
+        for y in 0..<h {
+            for x in 0..<w {
+                let i = (y * w + x) * 4
+                let leftVal = UInt8(40 + ((w - 1 - x) * 180) / (w - 1))
+                let rightVal = UInt8(40 + (x * 180) / (w - 1))
+                leftLitRGBA[i] = leftVal; leftLitRGBA[i + 1] = leftVal; leftLitRGBA[i + 2] = leftVal; leftLitRGBA[i + 3] = 255
+                rightLitRGBA[i] = rightVal; rightLitRGBA[i + 1] = rightVal; rightLitRGBA[i + 2] = rightVal; rightLitRGBA[i + 3] = 255
+            }
+        }
+        let srcSH = FaceRelighting.estimateSceneSH(from: leftLitRGBA, width: w, height: h)
+        let dstSH = FaceRelighting.estimateSceneSH(from: rightLitRGBA, width: w, height: h)
+
+        XCTAssertLessThan(srcSH.gx, 0, "Left-lit image must have negative gx")
+        XCTAssertGreaterThan(dstSH.gx, 0, "Right-lit image must have positive gx")
+        XCTAssertEqual(srcSH.dc, dstSH.dc, accuracy: 0.01, "Both gradients have identical mean DC")
+
+        let transferFull = FaceRelighting.relightFilter(source: srcSH, target: dstSH, strength: 1.0)
+        let transferZero = FaceRelighting.relightFilter(source: srcSH, target: dstSH, strength: 0.0)
+        // Even with identical meanColor/DC, opposing horizontal SH gradients (gx) must produce
+        // a non-zero directional bias compensation when strength > 0, and 0 when strength == 0.
+        XCTAssertNotEqual(transferFull.bias.r, 0, accuracy: 0.1,
+                          "Directional gx mismatch must produce non-zero relight bias")
+        XCTAssertEqual(transferZero.bias.r, 0, accuracy: 0.0001)
+        XCTAssertEqual(transferZero.gain.r, 1.0, accuracy: 0.0001)
+    }
+
     // P2 Skin SSS / shading
     func testVertexNormalsAreUnitLength() {
         let model = Face3DModel.make(faceRect: CGRect(x: 0.1, y: 0.1, width: 0.8, height: 0.8))

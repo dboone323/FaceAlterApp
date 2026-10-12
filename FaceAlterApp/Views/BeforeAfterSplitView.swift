@@ -18,11 +18,34 @@ public struct BeforeAfterSplitView<Base: View, Altered: View>: View {
         self.altered = altered()
     }
 
+    public static func clampedDividerX(for splitPosition: CGFloat, width: CGFloat) -> CGFloat {
+        max(0, min(width, width * splitPosition))
+    }
+
+    public static func adjustedSplitPosition(
+        _ current: CGFloat,
+        direction: AccessibilityAdjustmentDirection
+    ) -> CGFloat {
+        switch direction {
+        case .increment:
+            return min(1.0, current + 0.05)
+        case .decrement:
+            return max(0.0, current - 0.05)
+        @unknown default:
+            return current
+        }
+    }
+
+    public static func splitPosition(forDragLocationX locationX: CGFloat, width: CGFloat) -> CGFloat {
+        let newX = max(0, min(width, locationX))
+        return width > 0 ? newX / width : 0.5
+    }
+
     public var body: some View {
         GeometryReader { proxy in
             let w = proxy.size.width
             let h = proxy.size.height
-            let dividerX = max(0, min(w, w * splitPosition))
+            let dividerX = Self.clampedDividerX(for: splitPosition, width: w)
 
             ZStack(alignment: .leading) {
                 // Base un-altered layer (full frame)
@@ -75,20 +98,12 @@ public struct BeforeAfterSplitView<Base: View, Altered: View>: View {
                 // so expose VoiceOver adjustment directly: swipe up/down moves
                 // the divider without needing the drag gesture.
                 .accessibilityAdjustableAction { direction in
-                    switch direction {
-                    case .increment:
-                        splitPosition = min(1.0, splitPosition + 0.05)
-                    case .decrement:
-                        splitPosition = max(0.0, splitPosition - 0.05)
-                    @unknown default:
-                        break
-                    }
+                    splitPosition = Self.adjustedSplitPosition(splitPosition, direction: direction)
                 }
                 .gesture(
                     DragGesture()
                         .onChanged { value in
-                            let newX = max(0, min(w, value.location.x))
-                            splitPosition = w > 0 ? newX / w : 0.5
+                            splitPosition = Self.splitPosition(forDragLocationX: value.location.x, width: w)
                         }
                 )
             }

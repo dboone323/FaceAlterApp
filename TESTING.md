@@ -1,147 +1,148 @@
-# Setting Up Unit Tests in Xcode
+# FaceAlterApp Testing & Quality Assurance Guide
 
-## Automated Setup
+## Overview
 
-To add the test target, open the Xcode project and perform the following steps in Xcode UI:
+FaceAlterApp ships with two dedicated Xcode test targets and test plans targeting macOS 27 / Swift 6.4:
+- **`FaceAlterAppTests`** (`FaceAlterApp-UnitTests.xctestplan`): **185 real functional unit and integration tests** across 22 test files (0 mocks, 0 stubs). Achieves **88.63%** line coverage on `FaceAlterApp.app` from unit tests alone (above the `88.0%` `COVERAGE_MIN` gate).
+- **`FaceAlterAppUITests`** (`FaceAlterApp-UITests.xctestplan`): **20 end-to-end XCUITest tests** across 3 UI test suites verifying main camera controls, preset selection, 3D viewer navigation, before/after split comparison, overlay toggles, and live warp telemetry.
 
-### Method 1: Xcode GUI (Recommended)
-
-1. Open `FaceAlterApp.xcodeproj` in Xcode
-2. Select the project in the navigator
-3. Select the FaceAlterApp target
-4. Go to the "Build Phases" tab
-5. Click the "+" button and select "New Unit Test Target"
-6. Name it "FaceAlterAppTests"
-7. Set the target to "FaceAlterApp"
-8. Xcode will create the test bundle
-
-### Method 2: Command Line (Advanced)
-
-```bash
-# Navigate to project directory
-cd FaceAlterApp
-
-# Create test target
-xcodebuild -project FaceAlterApp.xcodeproj \
-  -target FaceAlterApp \
-  -scheme FaceAlterApp \
-  -configuration Debug \
-  -derivedDataPath build \
-  test
-```
-
-## Manual Integration Steps
-
-If test target creation fails, manually integrate tests:
-
-1. Copy test files to `FaceAlterAppTests/` directory ✓ (already done)
-2. Create `Info.plist` for tests ✓ (already done)
-3. Add test target to Xcode project:
-   - Edit `FaceAlterApp.xcodeproj/project.pbxproj`
-   - Add PBXNativeTarget section for tests
-   - Add test bundle reference
-   - Register test files in build phases
-
-## Test Structure
-
-```
-FaceAlterAppTests/
-├── Info.plist              # Test bundle configuration
-└── FaceAlterAppTests.swift # Test implementations
-```
-
-## Test Suites Included
-
-### 1. TPSWarpTests (15 tests)
-- Parameter computation
-- Coefficient calculation
-- Evaluation accuracy
-- Numerical stability
-- Edge cases
-
-### 2. FilterPipelineTests (8 tests)
-- Individual filter application
-- Filter chains
-- Error handling
-- Size variations
-
-### 3. FilterTypeTests (3 tests)
-- Type safety
-- Display names
-- Case coverage
-
-### 4. ReferencePhotoStoreTests (3 tests)
-- Yaw calculation
-- Reference selection
-- Data persistence
-
-### 5. Integration Tests (2 tests)
-- TPS to filter pipeline flow
-- End-to-end processing
-
-### 6. Performance Tests (2 tests)
-- Coefficient computation speed
-- Evaluation throughput
-
-**Total: 33 test cases**
-
-## Running Tests
-
-Once the test target is added:
-
-```bash
-# Run all tests
-xcodebuild test \
-  -scheme FaceAlterApp \
-  -configuration Debug \
-  -sdk macosx
-
-# Run specific test class
-xcodebuild test \
-  -scheme FaceAlterApp \
-  -only-testing FaceAlterAppTests/TPSWarpTests
-
-# Run with coverage
-xcodebuild test \
-  -scheme FaceAlterApp \
-  -enableCodeCoverage YES
-```
-
-## Test Coverage
-
-Expected coverage after adding test target:
-
-| Module | Coverage | Status |
-|--------|----------|--------|
-| TPSWarp | 85%+ | Ready |
-| FilterPipeline | 80%+ | Ready |
-| ReferencePhotoStore | 70%+ | Ready |
-| FaceLandmarkDetector | 30% | Requires Vision Framework setup |
-| VideoRecorder | 40% | Requires file I/O setup |
-
-## Known Limitations
-
-1. **Vision Framework**: FaceLandmarkDetector tests may require mock data
-2. **File I/O**: VideoRecorder tests need temporary directory setup
-3. **GPU Tests**: WarpPipeline GPU tests require Metal device access
-
-## Next Steps
-
-1. [ ] Add test target to Xcode project
-2. [ ] Run tests in Debug configuration
-3. [ ] Achieve 70%+ overall coverage
-4. [ ] Integrate with CI/CD (GitHub Actions)
-5. [ ] Set coverage thresholds
-
-## CI/CD Integration
-
-Tests run automatically via:
-- `.github/workflows/build-test.yml` - Build and test on push/PR
-- `.github/workflows/code-quality.yml` - Weekly lint and build check
-
-See `.github/workflows/` for configuration.
+**Total Test Count**: **205 tests** (185 unit tests + 20 UI tests).
 
 ---
 
-**Status**: Test files created and ready for target integration
-**Action Required**: Add test target via Xcode UI or script
+## Running Tests
+
+### Via `Makefile` (Recommended)
+
+```bash
+# Run SwiftLint static analysis (0 warnings, 0 errors)
+make lint
+
+# Build the app in Debug configuration
+make build
+
+# Run the unit test plan (185 tests, FACEALTER_TEST_MODE=1)
+make test-deep
+
+# Run the UI test plan (20 XCUITest cases, FACEALTER_UI_TEST=1)
+make test-ui
+
+# Run ThreadSanitizer concurrency stress tests
+make stress-test
+
+# Run full suite (unit + UI) and enforce >= 88.0% line coverage gate
+make test
+make coverage
+```
+
+### Via `xcodebuild` Directly
+
+```bash
+# Unit test plan
+xcodebuild test \
+  -project FaceAlterApp.xcodeproj \
+  -scheme FaceAlterApp \
+  -testPlan FaceAlterApp-UnitTests \
+  -destination 'platform=macOS' \
+  -derivedDataPath build/DerivedData \
+  -resultBundlePath build/FaceAlterApp-UnitTests.xcresult
+
+# Single test suite
+xcodebuild test \
+  -scheme FaceAlterApp \
+  -destination 'platform=macOS' \
+  -only-testing:FaceAlterAppTests/TPSWarpTests
+
+# Inspect line coverage
+xcrun xccov view --report build/FaceAlterApp-UnitTests.xcresult
+```
+
+---
+
+## Test Structure
+
+```text
+FaceAlterAppTests/
+├── AppLoggerTests.swift               # OSLog subsystem & logging categories (3 tests)
+├── CameraModelTests.swift             # AVCaptureSession lifecycle & readiness (7 tests)
+├── EmpiricalOrientationTests.swift    # Empirical face orientation verification (5 tests)
+├── EndToEndRenderTests.swift          # Full pipeline pixel & alignment validation (5 tests)
+├── Face3DViewerScreenTests.swift      # 3D mesh viewer & glTF export/import (3 tests)
+├── FaceBlendRendererTests.swift       # CoreImage blend modes, masks & color (12 tests)
+├── FaceLandmarkDetectorTests.swift    # Vision landmarks, EMA & mouth detection (17 tests)
+├── FacePresetTests.swift              # Presets, 68-pt morphs & AR features (8 tests)
+├── FaceTrackingSessionTests.swift     # VNTrackObjectRequest tracking lifecycle (4 tests)
+├── FaceWarpCompositorTests.swift      # Full-frame 3D/TPS composition & fades (8 tests)
+├── FilterPipelineTests.swift          # CoreImage filters & RAW9 tone mapping (10 tests)
+├── HeadPoseEstimatorTests.swift       # Yaw/pitch/roll estimation from Vision (8 tests)
+├── OrientationTests.swift             # Coordinate system & upright transforms (3 tests)
+├── Perspective3DTests.swift           # Face3DModel, Face3DFitter & mesh render (9 tests)
+├── PerspectiveEvidenceTests.swift     # SH relighting, SSS shading & glTF proof (11 tests)
+├── RAW9ProcessorTests.swift           # CIRAWFilter v9 decode & RAW9 tone map (7 tests)
+├── RealityKitOverlayTests.swift       # RealityView 3D mesh & reactive updates (7 tests)
+├── ReferencePhotoStoreTests.swift     # Reference caching & yaw-based matching (11 tests)
+├── ScreenRenderTests.swift            # ContentView & WarpScreen hosting paths (11 tests)
+├── TPSWarpTests.swift                 # Thin Plate Spline solver & evaluation (14 tests)
+├── TestFactory.swift                  # Real CGImage/CMSampleBuffer builders
+├── VideoRecorderTests.swift           # H.264 MP4 recording actor verification (6 tests)
+├── ViewComponentTests.swift           # BeforeAfterSplitView, Carousel & overlays (12 tests)
+├── WarpPipelineTests.swift            # Metal compute shader TPS execution (9 tests)
+├── WarpScreenComponentTests.swift     # WarpScreen state & blend mode sweeps (4 tests)
+├── test_face.jpg                      # Real frontal face fixture
+└── test_face_expressive.jpg           # Real expressive face fixture
+
+FaceAlterAppUITests/
+├── ContentViewUITests.swift           # Main screen controls & navigation (7 tests)
+├── Face3DViewerUITests.swift          # 3D viewer screen & export controls (2 tests)
+├── WarpScreenUITests.swift            # Warp editor, split slider & presets (11 tests)
+└── UITestActivityHelper.swift         # Accessibility & attachment helpers
+```
+
+---
+
+## Module Coverage Summary (Unit Test Plan)
+
+| Module | File | Line Coverage |
+|--------|------|---------------|
+| **3D Pose Fitter** | `Face3DFitter.swift` | 100.00% |
+| **Spherical Harmonics Relighting** | `FaceRelighting.swift` | 100.00% |
+| **RealityKit 3D Mesh Overlay** | `RealityKitOverlay.swift` | 100.00% |
+| **Procedural AR Accessories** | `ARFeatureRenderer.swift` | 100.00% |
+| **Head Pose Estimator** | `HeadPoseEstimator.swift` | 100.00% |
+| **2.5D Pose Transformer** | `PoseTransformer.swift` | 100.00% |
+| **Face Preset Archetypes** | `FacePreset.swift` | 100.00% |
+| **Landmark Overlay View** | `Views/LandmarkOverlay.swift` | 100.00% |
+| **Camera Preview View** | `Views/CameraView.swift` | 100.00% |
+| **Sendable Wrappers** | `SendableFaceObservation.swift` | 100.00% |
+| **Preset Morph Engine** | `PresetMorphEngine.swift` | 99.73% |
+| **Perspective 3D Mesh Renderer** | `PerspectiveMeshRenderer.swift` | 99.53% |
+| **Thin Plate Spline Solver** | `TPSWarp.swift` | 99.24% |
+| **Filter Pipeline & RAW9** | `FilterPipeline.swift` | 98.15% |
+| **Preset Carousel View** | `Views/PresetCarouselView.swift` | 98.13% |
+| **Before/After Split View** | `Views/BeforeAfterSplitView.swift` | 96.85% |
+| **3D Parametric Face Model & glTF** | `Face3DModel.swift` | 95.70% |
+| **App Entry & Logger** | `FaceAlterAppApp.swift` | 93.10% |
+| **Warp Execution Telemetry** | `WarpExecutionTelemetry.swift` | 91.30% |
+| **H.264 Video Recorder** | `VideoRecorder.swift` | 90.64% |
+| **Face Warp Compositor** | `FaceWarpCompositor.swift` | 90.35% |
+| **Reference Photo Store** | `ReferencePhotoStore.swift` | 87.34% |
+| **CoreImage Face Blend Renderer** | `FaceBlendRenderer.swift` | 87.01% |
+| **Metal TPS Warp Pipeline** | `WarpPipeline.swift` | 86.27% |
+| **Vision Face Tracking Session** | `FaceTrackingSession.swift` | 86.25% |
+| **Face Landmark Detector** | `FaceLandmarkDetector.swift` | 85.04% |
+| **Preset Canonical Store** | `PresetStore.swift` | 85.00% |
+| **Main Camera Screen** | `ContentView.swift` | 82.44% |
+| **Warp Editor Screen** | `WarpScreen.swift` | 81.13% |
+| **3D Face Viewer Screen** | `Views/Face3DViewerScreen.swift` | 78.23% |
+| **Camera Capture Session** | `CameraModel.swift` | 73.94% |
+| **CoreImage RAW9 Processor** | `RAW9Processor.swift` | 73.40% |
+| **Overall App Target (`FaceAlterApp.app`)** | **32 files** | **88.63% (7429/8382)** |
+
+---
+
+## Camera Gating in Automated Tests
+
+To prevent physical webcam contention during unit tests and stop live camera frames from racing against seeded `-testPhoto` fixtures during UI tests, `ContentView.task` skips `cameraModel.start()` when any of the following are active:
+- `FACEALTER_TEST_MODE=1` (enabled in `FaceAlterApp-UnitTests.xctestplan`)
+- `FACEALTER_UI_TEST=1` (enabled in `FaceAlterApp-UITests.xctestplan`)
+- `UserDefaults.standard.string(forKey: "testPhoto") != nil`
