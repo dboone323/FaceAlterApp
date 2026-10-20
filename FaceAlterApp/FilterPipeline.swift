@@ -20,9 +20,9 @@ struct FilterPipeline {
     /// Shared render context. CIContext compiles its shaders on first use, so
     /// creating a fresh one per call recompiled on every frame. CIContext is
     /// thread-safe for rendering and this struct is stateless, so a single
-    /// shared context is sound; `nonisolated(unsafe)` silences the
-    /// strict-concurrency check for the non-Sendable class.
-    private static nonisolated(unsafe) let sharedContext = CIContext()
+    /// shared context is sound; CIContext is Sendable in this SDK, so plain
+    /// nonisolated is sufficient.
+    private static nonisolated let sharedContext = CIContext()
 
     static func apply(filter: FilterType, to image: NSImage) -> NSImage? {
         guard let tiffData = image.tiffRepresentation,
