@@ -64,8 +64,12 @@ final class FaceTrackingSession: ObservableObject {
             // Heavy Vision work happens HERE on `visionQueue`. Only the
             // `Sendable` result hops back to the main actor for publishing.
             let result = pipeline.run(pixelBuffer: pb)
-            Task { @MainActor [weak self] in
-                guard let self else { return }
+            // Deliberately strong: this is a one-shot closure — the queue
+            // block already holds `self` until the frame is processed, and
+            // both captures release when this publish completes, so there
+            // is no retain cycle. (Fixes the ImplicitStrongCapture warning
+            // from the previous weak/strong mismatch.)
+            Task { @MainActor in
                 if let errorMessage = result.errorMessage {
                     AppLogger.arkit.error("\(errorMessage)")
                 }

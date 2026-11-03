@@ -377,7 +377,7 @@ struct Face3DModel {
         /// `make(open:)` call. If CoreGraphics ever refuses the fixed parameters
         /// (practically unreachable), it degrades to a 1x1 white image rather
         /// than trapping, keeping the mouth shell renderable.
-        private nonisolated(unsafe) static let cachedInteriorTexture: CGImage = {
+        private nonisolated static let cachedInteriorTexture: CGImage = {
             let w = 64, h = 48
             var px = [UInt8](repeating: 0, count: w * h * 4)
             for y in 0..<h {
