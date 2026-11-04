@@ -41,6 +41,26 @@ final class CameraModel: NSObject, ObservableObject, @unchecked Sendable {
         Task { @MainActor in self.lastError = nil }
     }
 
+    /// Supplies the capture device for session configuration. Production
+    /// uses the system default camera; tests inject a provider returning
+    /// `nil` so configuration runs the no-device path without touching real
+    /// hardware — creating an `AVCaptureDeviceInput` is what triggers the
+    /// macOS camera permission prompt inside whatever process hosts the
+    /// session (issue #13).
+    private let videoDeviceProvider: () -> AVCaptureDevice?
+
+    override init() {
+        self.videoDeviceProvider = { AVCaptureDevice.default(for: .video) }
+        super.init()
+    }
+
+    /// Test seam: inject the device provider (pass `{ nil }` to simulate a
+    /// camera-less host) so tests never touch a real capture device.
+    init(videoDeviceProvider: @escaping () -> AVCaptureDevice?) {
+        self.videoDeviceProvider = videoDeviceProvider
+        super.init()
+    }
+
     func start() {
         clearError()
         sessionQueue.async { [weak self] in
@@ -62,7 +82,7 @@ final class CameraModel: NSObject, ObservableObject, @unchecked Sendable {
         session.beginConfiguration()
         session.sessionPreset = .high
 
-        guard let videoDevice = AVCaptureDevice.default(for: .video) else {
+        guard let videoDevice = videoDeviceProvider() else {
             AppLogger.logError(AppLogger.camera, category: "configureSession", message: "No video device found")
             reportError("No camera found on this Mac.")
             session.commitConfiguration()

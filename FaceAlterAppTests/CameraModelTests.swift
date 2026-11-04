@@ -2,10 +2,12 @@ import XCTest
 import AVFoundation
 @testable import FaceAlterApp
 
-/// Real tests for CameraModel. Session configuration touches real AVFoundation
-/// APIs; on CI/headless hosts there may be no capture device, so tests assert
-/// the object's observable contract and safe wiring rather than requiring a
-/// physical camera.
+/// Real tests for CameraModel. Tests that call `start()` inject a nil device
+/// provider (CameraModel's test seam), so session configuration runs its
+/// no-device path deterministically on every host and never touches a real
+/// camera — attaching a real device is what raises the system permission
+/// prompt (issue #13). Tests assert the object's observable contract and
+/// safe wiring rather than requiring a physical camera.
 final class CameraModelTests: XCTestCase {
 
     func testSessionExists() {
@@ -23,9 +25,10 @@ final class CameraModelTests: XCTestCase {
     }
 
     func testStartDoesNotCrashWithoutCamera() {
-        // start() dispatches async configuration on a serial queue. On a host
-        // without a camera it logs and returns; it must never crash the caller.
-        let model = CameraModel()
+        // start() dispatches async configuration on a serial queue. With the
+        // nil-device seam the configuration logs and returns; it must never
+        // crash the caller.
+        let model = CameraModel(videoDeviceProvider: { nil })
         model.start()
         // Give the session queue a moment to run configureSession().
         let exp = expectation(description: "start settles")
@@ -35,7 +38,7 @@ final class CameraModelTests: XCTestCase {
     }
 
     func testStartCompletesWithinBound() {
-        let model = CameraModel()
+        let model = CameraModel(videoDeviceProvider: { nil })
         let start = Date()
         model.start()
         let exp = expectation(description: "session start completes")
@@ -46,7 +49,7 @@ final class CameraModelTests: XCTestCase {
     }
 
     func testCameraStartSettlesWithinCpuBound() {
-        let model = CameraModel()
+        let model = CameraModel(videoDeviceProvider: { nil })
         let start = Date()
         model.start()
         let exp = expectation(description: "camera start settles")
@@ -75,7 +78,9 @@ final class CameraModelTests: XCTestCase {
         // Issue #13: start() must be able to configure a session without
         // attaching a real capture device — attaching one is what raises
         // the macOS camera permission prompt inside the test process.
-        let model = CameraModel()
+        // (Pre-fix, with the default constructor, this test failed on this
+        // Mac on both assertions: the real camera input/outputs attached.)
+        let model = CameraModel(videoDeviceProvider: { nil })
         model.start()
         let exp = expectation(description: "configuration settles")
         DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) { exp.fulfill() }
