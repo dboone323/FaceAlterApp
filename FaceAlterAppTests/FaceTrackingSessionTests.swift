@@ -112,4 +112,53 @@ final class FaceTrackingSessionTests: XCTestCase {
         XCTAssertNil(session.landmarkPoints)
         XCTAssertEqual(session.trackingConfidence, 0)
     }
+
+    // MARK: - Ingest gate (issue #11)
+
+    /// A frame that arrives while a Vision pass is still in flight must be
+    /// DROPPED, not queued: with no await between the two calls, the face
+    /// frame's pass is still running when the solid frame arrives. If the
+    /// solid frame were queued (the pre-gate behavior), it would run right
+    /// after the face frame and clear the lock — confidence 0, no
+    /// observation. With the gate, the locked result stands.
+    func testIngestDropsFrameWhileVisionPassInFlight() async throws {
+        let session = FaceTrackingSession()
+        let face = try XCTUnwrap(TestFactory.realFaceCGImage())
+        let faceBuffer = TestFactory.sampleBuffer(from: face)
+        let solidBuffer = TestFactory.sampleBuffer(width: 64, height: 64)
+
+        session.ingest(sampleBuffer: faceBuffer)
+        session.ingest(sampleBuffer: solidBuffer)
+
+        await awaitPublished { session.trackedObservation != nil }
+        // Give any wrongly-queued solid-frame pass time to land.
+        try? await Task.sleep(nanoseconds: 300_000_000)
+
+        XCTAssertGreaterThan(session.trackingConfidence, 0.5,
+                             "The dropped solid frame must not clear the lock")
+        XCTAssertNotNil(session.trackedObservation,
+                        "The dropped solid frame must not clear the observation")
+    }
+
+    /// The gate must not wedge shut: once the in-flight pass has finished
+    /// and the throttle window has elapsed, the next frame is accepted and
+    /// processed normally (a solid frame here must clear the lock).
+    func testIngestAcceptsFrameAfterGateWindow() async throws {
+        let session = FaceTrackingSession()
+        let face = try XCTUnwrap(TestFactory.realFaceCGImage())
+        let faceBuffer = TestFactory.sampleBuffer(from: face)
+        let solidBuffer = TestFactory.sampleBuffer(width: 64, height: 64)
+
+        session.ingest(sampleBuffer: faceBuffer)
+        await awaitPublished { session.trackedObservation != nil }
+        XCTAssertGreaterThan(session.trackingConfidence, 0.5)
+
+        // Outlast the 0.1s throttle window (mirrors FaceLandmarkDetector).
+        try? await Task.sleep(nanoseconds: 200_000_000)
+        session.ingest(sampleBuffer: solidBuffer)
+        await awaitPublished { session.trackingConfidence == 0 }
+
+        XCTAssertNil(session.trackedObservation,
+                     "An accepted solid frame should clear the observation")
+    }
 }
