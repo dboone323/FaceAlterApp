@@ -78,6 +78,15 @@ labels `goal` / `problem` / `feature`.
   it is Daniel's.
 - Git commands: always `git --no-pager`, bounded output, bounded-timeout pushes.
 
+## Long-run protocol (no timer polling)
+
+Runs that take minutes (gates, builds, deploys) are never watched on a timer.
+
+1. **Sentinel + exit code.** Every long-running command writes its log to a fixed path AND, on completion, a sentinel file beside it (`<log-name>.done`) containing the exit code and a completion timestamp. The gate/report scripts write the sentinel themselves; ad-hoc runs wrap the command so the sentinel is written on both success and failure.
+2. **Blocking waits only.** A supervisor that must wait makes ONE blocking wait for the sentinel, sized to the run's expected duration (gates: ~7–10 min). Polling on a 30-second (or any short) timer across model turns is prohibited — each poll burns a full model turn to learn nothing.
+3. **Checkpointed reports.** The worker writes a checkpoint line to the task's report file at each phase boundary (RED done / implementation done / gate started / gate done with totals) and the completion section as its final action. The supervisor reads the report when the worker's turn ends — the turn ending is the completion event.
+4. **Failure reading.** If a run dies mid-phase, diagnose from the last checkpoint + the log tail. Never re-run just to watch it.
+
 ## Swift 6 patterns (proven on this codebase — follow them)
 
 - Entry points that must stay nonisolated (camera delegates, queue blocks)
@@ -132,9 +141,9 @@ labels `goal` / `problem` / `feature`.
 - GitHub Actions cannot execute on this account, so the local `make ci`
   gate IS the CI. If Actions returns, re-check this section.
 - Main head at adoption: `6651e063` (PR #4 warning cleanup, merged
-  2026-11-03). Open queue: #5 (ingest gate — needs Daniel's decision),
-  #6 (this config), #7 (loop adoption — closes after one full cycle under
-  these rules), #8 (post-merge gate on main not yet run).
+  2026-11-03); this config merged in PR #9 (`c1dcfe2c`). Open queue:
+  #5 (ingest gate — needs Daniel's decision); #7 (loop adoption) closes
+  with the first full cycle run under these rules.
 
 ## How each tool loads these rules
 
