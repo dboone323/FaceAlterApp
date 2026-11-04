@@ -70,4 +70,18 @@ final class CameraModelTests: XCTestCase {
         model.captureOutput(model.photoOutput, didOutput: sample, from: connection)
         XCTAssertNotNil(model.session)
     }
+
+    func testStartWithoutDeviceLeavesSessionEmpty() {
+        // Issue #13: start() must be able to configure a session without
+        // attaching a real capture device — attaching one is what raises
+        // the macOS camera permission prompt inside the test process.
+        let model = CameraModel()
+        model.start()
+        let exp = expectation(description: "configuration settles")
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) { exp.fulfill() }
+        wait(for: [exp], timeout: 2.0)
+        XCTAssertTrue(model.session.inputs.isEmpty)
+        XCTAssertTrue(model.session.outputs.isEmpty)
+        model.session.stopRunning()
+    }
 }
