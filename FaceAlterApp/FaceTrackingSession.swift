@@ -2,6 +2,7 @@ import Foundation
 import AVFoundation
 import CoreImage
 import Vision
+import QuartzCore
 import os.log
 
 /// Phase 5 — Face tracking on macOS 27.
@@ -48,19 +49,47 @@ final class FaceTrackingSession: ObservableObject {
     /// nonisolated `ingest` can hand it to the background queue.
     private nonisolated let pipeline = VisionPipeline()
 
+    /// Drop-when-busy + throttle gate state for `ingestGated`, mirroring
+    /// `FaceLandmarkDetector.detect()` (0.1s, ~10fps). Main-actor isolated
+    /// like the detector's: the check itself stays on the main actor, so it
+    /// costs microseconds and never blocks the capture thread.
+    private var trackingInFlight = false
+    private var lastTrackingStart: CFTimeInterval = 0
+
     // MARK: - Frame ingestion
 
     /// Call from a background queue (e.g. the camera sample-buffer delegate).
-    /// Vision work runs on `visionQueue` — never on the main thread. Only
-    /// lightweight `Sendable` results are published back to the main actor.
+    /// The frame hops to the main actor, where the gate decides whether it
+    /// runs at all; accepted frames do their Vision work on `visionQueue` —
+    /// never on the main thread. Only lightweight `Sendable` results are
+    /// published back to the main actor.
     nonisolated func ingest(sampleBuffer: CMSampleBuffer) {
         guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         let sendable = SendablePixelBuffer(value: pixelBuffer)
+        Task { @MainActor [weak self] in
+            self?.ingestGated(sendable)
+        }
+    }
+
+    /// The ingest gate, mirroring `FaceLandmarkDetector.detect()`: drop the
+    /// frame when a Vision pass is already in flight or the 0.1s throttle
+    /// window has not elapsed, so `visionQueue` can never accumulate a
+    /// backlog when Vision runs slower than the camera feed.
+    private func ingestGated(_ sendable: SendablePixelBuffer) {
+        let now = CACurrentMediaTime()
+        guard !trackingInFlight, now - lastTrackingStart >= 0.1 else { return }
+        trackingInFlight = true
+        lastTrackingStart = now
         // `pipeline` and `visionQueue` are both `nonisolated` `Sendable` lets,
         // so they can be captured directly — no `self` (non-Sendable) crosses
         // the `@Sendable` closure boundary.
         visionQueue.async { [sendable, pipeline] in
-            guard let pb = sendable.value else { return }
+            guard let pb = sendable.value else {
+                // No frame to process — still release the gate, or the
+                // pipeline would stay shut forever.
+                Task { @MainActor in self.trackingInFlight = false }
+                return
+            }
             // Heavy Vision work happens HERE on `visionQueue`. Only the
             // `Sendable` result hops back to the main actor for publishing.
             let result = pipeline.run(pixelBuffer: pb)
@@ -76,6 +105,7 @@ final class FaceTrackingSession: ObservableObject {
                 self.trackedObservation = result.observation?.observation
                 self.landmarkPoints = result.points.isEmpty ? nil : result.points
                 self.trackingConfidence = result.confidence
+                self.trackingInFlight = false
             }
         }
     }
