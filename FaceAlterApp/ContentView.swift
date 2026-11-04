@@ -16,6 +16,27 @@ struct ContentView: View {
     @State private var errorAlert: (title: String, message: String)? = nil
     @State private var showErrorAlert = false
 
+    /// True when the app is running under a test harness: the unit/UI test
+    /// plans set the env flags, and UI tests may instead seed the
+    /// `testPhoto` default. In test mode the camera stays off (see `.task`)
+    /// and errors are recorded but never presented as modal alerts, so a
+    /// suite run cannot pop production UI (issue #14).
+    private var isTestEnvironment: Bool {
+        let env = ProcessInfo.processInfo.environment
+        return env["FACEALTER_TEST_MODE"] == "1"
+            || env["FACEALTER_UI_TEST"] == "1"
+            || UserDefaults.standard.string(forKey: "testPhoto") != nil
+    }
+
+    /// Records an error for the alert, presenting the modal only outside
+    /// test mode. Tests exercise the error paths for coverage and observe
+    /// the recorded state; a modal sheet in the test host window helps no
+    /// one and can stall a UI test (issue #14).
+    private func presentError(title: String, message: String) {
+        errorAlert = (title: title, message: message)
+        showErrorAlert = !isTestEnvironment
+    }
+
     var body: some View {
         ZStack {
             CameraView(session: cameraModel.session)
@@ -196,10 +217,6 @@ struct ContentView: View {
         }
         .task {
             cameraModel.setLandmarkDetector(landmarkDetector)
-            let env = ProcessInfo.processInfo.environment
-            let isTestEnvironment = env["FACEALTER_TEST_MODE"] == "1"
-                || env["FACEALTER_UI_TEST"] == "1"
-                || UserDefaults.standard.string(forKey: "testPhoto") != nil
             if !isTestEnvironment {
                 cameraModel.start()
             }
@@ -249,15 +266,13 @@ struct ContentView: View {
         }
         guard let nsImage = loadedImage else {
             AppLogger.logError(AppLogger.photoProcessing, category: "loadImage", message: "Failed to load image from \(url.path)")
-            errorAlert = (title: "Load Error", message: "Could not load image from file")
-            showErrorAlert = true
+            presentError(title: "Load Error", message: "Could not load image from file")
             return
         }
 
         guard let cgImage = nsImage.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
             AppLogger.logError(AppLogger.photoProcessing, category: "convertImage", message: "Failed to convert NSImage to CGImage from \(url.path)")
-            errorAlert = (title: "Format Error", message: "Could not convert image format")
-            showErrorAlert = true
+            presentError(title: "Format Error", message: "Could not convert image format")
             return
         }
 
@@ -307,8 +322,7 @@ struct ContentView: View {
     /// a fallback reference (unlike the live-camera path, where a missing
     /// detection is acceptable).
     @MainActor private func reportUploadFailure(title: String, message: String) {
-        self.errorAlert = (title: title, message: message)
-        self.showErrorAlert = true
+        presentError(title: title, message: message)
     }
 
     private func toggleVideoRecording() {
@@ -355,9 +369,8 @@ struct ContentView: View {
                     try FileManager.default.moveItem(at: tempURL, to: destinationURL)
                     landmarkDetector.savedVideoURL = destinationURL
                 } catch {
-                    errorAlert = (title: "Save Failed",
-                                  message: "Could not save the recording to \(destinationURL.path): \(error.localizedDescription)")
-                    showErrorAlert = true
+                    presentError(title: "Save Failed",
+                                 message: "Could not save the recording to \(destinationURL.path): \(error.localizedDescription)")
                 }
             } else {
                 do {
@@ -365,9 +378,8 @@ struct ContentView: View {
                     landmarkDetector.savedVideoURL = nil
                 } catch {
                     // Deleting a temp file failing is non-fatal, but don't hide it.
-                    errorAlert = (title: "Cleanup Failed",
-                                  message: "Could not remove the temporary recording at \(tempURL.path): \(error.localizedDescription)")
-                    showErrorAlert = true
+                    presentError(title: "Cleanup Failed",
+                                 message: "Could not remove the temporary recording at \(tempURL.path): \(error.localizedDescription)")
                 }
             }
         }
