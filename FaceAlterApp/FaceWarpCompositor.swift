@@ -26,10 +26,18 @@ enum FaceWarpCompositor {
 
     private static var smoothing = SmoothingState()
 
+    /// Throttle state for the once-per-second warp telemetry log (issue #20
+    /// frame-rate measurement). The compositor already computes per-frame
+    /// render duration and fps for the HUD badge; the log line emits those
+    /// same values to the unified log so a live run can be measured from a
+    /// `log stream` capture instead of by eye.
+    private static var lastTelemetryLogTime: Double = 0
+
     /// Clears all cross-frame smoothing state. Call between independent frame
     /// streams (and from test `setUp`) so no temporal state leaks across them.
     static func resetSmoothingState() {
         smoothing = SmoothingState()
+        lastTelemetryLogTime = 0
     }
     /// Full-frame face swap. The reference face is warped (TPS, reference
     /// landmarks -> live landmarks) at the LIVE frame resolution, then blended
@@ -333,6 +341,18 @@ enum FaceWarpCompositor {
             mouthOpen: landmarkDetector.isMouthOpen,
             fps: elapsed > 0 ? min(60.0, 1000.0 / elapsed) : 0.0
         )
+
+        // Issue #20 measurement: emit the frame timing this method already
+        // computes (renderDurationMs / fps above) to the unified log,
+        // throttled to 1 Hz so a live `log stream` capture shows the real
+        // warp frame rate without flooding the log at frame rate.
+        let logNow = CACurrentMediaTime()
+        if logNow - lastTelemetryLogTime >= 1.0 {
+            lastTelemetryLogTime = logNow
+            AppLogger.logDebug(AppLogger.warping, message: String(
+                format: "warp telemetry: renderMs=%.1f fps=%.1f pts=%d",
+                telemetry.renderDurationMs, telemetry.fps, telemetry.controlPointCount))
+        }
 
         return (filtered, telemetry)
     }
