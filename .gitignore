@@ -33,3 +33,5 @@ Thumbs.db
 **/.hermes/
 .gemini/
 **/.gemini/
+build-test-deep.done
+xcresult-summary.done

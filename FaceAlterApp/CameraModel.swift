@@ -41,6 +41,53 @@ final class CameraModel: NSObject, ObservableObject, @unchecked Sendable {
         Task { @MainActor in self.lastError = nil }
     }
 
+    /// The authorization state surfaced to the UI.
+    enum CameraAuthorizationState: Equatable {
+        case notDetermined, authorized, denied, restricted
+    }
+
+    @Published private(set) var authorizationState: CameraAuthorizationState = .notDetermined
+
+    /// Drive the authorization flow, then start the capture session when
+    /// authorized.
+    func prepareAndStart() {
+        switch self.authorizationState {
+        case .authorized:
+            start()
+        case .notDetermined:
+            // One-shot publish closure: `prepareAndStart` is called from
+            // ContentView's `.task`, which holds `cameraModel` strongly until
+            // the user responds to the system prompt, so a strong capture
+            // here is safe and avoids the cost of a weak-reference lookup.
+            self.accessRequester { [self] granted in
+                Task { @MainActor in
+                    if granted {
+                        self.authorizationState = .authorized
+                        self.start()
+                    } else {
+                        self.authorizationState = .denied
+                    }
+                }
+            }
+        case .denied, .restricted:
+            // Already decided: do not request again and never start an
+            // unauthorized capture session (a denied device leaves a dead
+            // preview with no explanation for the user).
+            break
+        }
+    }
+
+    // Maps an `AVAuthorizationStatus` onto the UI-facing state.
+    private func authorizationStatusToState(_ status: AVAuthorizationStatus) -> CameraAuthorizationState {
+        switch status {
+        case .notDetermined: return .notDetermined
+        case .authorized: return .authorized
+        case .denied: return .denied
+        case .restricted: return .restricted
+        @unknown default: return .notDetermined
+        }
+    }
+
     /// Supplies the capture device for session configuration. Production
     /// uses the system default camera; tests inject a provider returning
     /// `nil` so configuration runs the no-device path without touching real
@@ -49,16 +96,44 @@ final class CameraModel: NSObject, ObservableObject, @unchecked Sendable {
     /// session (issue #13).
     private let videoDeviceProvider: () -> AVCaptureDevice?
 
+    /// Reads the current macOS camera authorization status. Injected as a
+    /// seam so the authorization flow can be driven without a real device
+    /// or the real TCC (issue #15).
+    private let authorizationStatusProvider: () -> AVAuthorizationStatus
+
+    /// Asks the system for camera authorization. Injected as a seam so the
+    /// authorization flow can be driven without a real device or the real
+    /// TCC (issue #15).
+    private let accessRequester: (@Sendable @escaping (Bool) -> Void) -> Void
+
     override init() {
         self.videoDeviceProvider = { AVCaptureDevice.default(for: .video) }
+        self.authorizationStatusProvider = { AVCaptureDevice.authorizationStatus(for: .video) }
+        self.accessRequester = { completion in
+            AVCaptureDevice.requestAccess(for: .video) { granted in
+                completion(granted)
+            }
+        }
         super.init()
+        self.authorizationState = authorizationStatusToState(self.authorizationStatusProvider())
     }
 
-    /// Test seam: inject the device provider (pass `{ nil }` to simulate a
-    /// camera-less host) so tests never touch a real capture device.
-    init(videoDeviceProvider: @escaping () -> AVCaptureDevice?) {
+    /// Internal seam: inject all three providers so tests can drive every
+    /// authorization transition without a real device or the real TCC.
+    init(videoDeviceProvider: @escaping () -> AVCaptureDevice?,
+         authorizationStatusProvider: @escaping () -> AVAuthorizationStatus = {
+             AVCaptureDevice.authorizationStatus(for: .video)
+         },
+         accessRequester: @escaping (@Sendable @escaping (Bool) -> Void) -> Void = { completion in
+             AVCaptureDevice.requestAccess(for: .video) { granted in
+                 completion(granted)
+             }
+         }) {
         self.videoDeviceProvider = videoDeviceProvider
+        self.authorizationStatusProvider = authorizationStatusProvider
+        self.accessRequester = accessRequester
         super.init()
+        self.authorizationState = authorizationStatusToState(self.authorizationStatusProvider())
     }
 
     func start() {
