@@ -5,12 +5,12 @@ import AVFoundation
 /// A thread-safe box for observing side effects on the serial session queue
 /// from the main thread in these camera authorization tests.
 private final class Atomic<T> {
-    private var value: T
+    private var storage: T
     private let queue = DispatchQueue(label: "com.facealterapp.camera.authorization.atomic")
-    init(_ value: T) { self.value = value }
+    init(_ value: T) { self.storage = value }
     var value: T {
-        get { queue.sync { self.value } }
-        set { queue.sync { self.value = newValue } }
+        get { queue.sync { self.storage } }
+        set { queue.sync { self.storage = newValue } }
     }
 }
 
@@ -94,7 +94,7 @@ final class CameraAuthorizationTests: XCTestCase {
         let model = makeModel(
             videoDeviceProvider: { deviceProviderCalled.value = true; return nil },
             authorizationStatusProvider: { .denied },
-            accessRequester: { requesterCalled.value = true }
+            accessRequester: { _ in requesterCalled.value = true }
         )
         model.prepareAndStart()
         try? await Task.sleep(nanoseconds: 250_000_000)
@@ -111,7 +111,7 @@ final class CameraAuthorizationTests: XCTestCase {
         let model = makeModel(
             videoDeviceProvider: { deviceProviderCalled.value = true; return nil },
             authorizationStatusProvider: { .restricted },
-            accessRequester: { requesterCalled.value = true }
+            accessRequester: { _ in requesterCalled.value = true }
         )
         model.prepareAndStart()
         try? await Task.sleep(nanoseconds: 250_000_000)

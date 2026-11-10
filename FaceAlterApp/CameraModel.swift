@@ -42,7 +42,7 @@ final class CameraModel: NSObject, ObservableObject, @unchecked Sendable {
     }
 
     /// The authorization state surfaced to the UI.
-    enum CameraAuthorizationState {
+    enum CameraAuthorizationState: Equatable {
         case notDetermined, authorized, denied, restricted
     }
 
