@@ -349,9 +349,14 @@ enum FaceWarpCompositor {
         let logNow = CACurrentMediaTime()
         if logNow - lastTelemetryLogTime >= 1.0 {
             lastTelemetryLogTime = logNow
-            AppLogger.logDebug(AppLogger.warping, message: String(
+            // Notice level + public privacy: debug-level lines are not
+            // reliably recorded by `log stream` captures, and interpolated
+            // values are redacted unless marked public — either one would
+            // silently zero out the measurement this line exists for.
+            let telemetryLine = String(
                 format: "warp telemetry: renderMs=%.1f fps=%.1f pts=%d",
-                telemetry.renderDurationMs, telemetry.fps, telemetry.controlPointCount))
+                telemetry.renderDurationMs, telemetry.fps, telemetry.controlPointCount)
+            AppLogger.warping.notice("\(telemetryLine, privacy: .public)")
         }
 
         return (filtered, telemetry)
