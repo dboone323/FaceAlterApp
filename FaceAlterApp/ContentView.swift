@@ -4,6 +4,7 @@ import Vision
 import os.log
 import CoreMedia
 import AVFoundation
+import AppKit
 
 struct ContentView: View {
     @StateObject private var cameraModel = CameraModel()
@@ -37,11 +38,43 @@ struct ContentView: View {
         showErrorAlert = !isTestEnvironment
     }
 
+    /// Opens System Settings to the Privacy & Security > Camera pane, used
+    /// when camera authorization is denied or restricted.
+    private func openCameraSettings() {
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Camera") else { return }
+        NSWorkspace.shared.open(url)
+    }
+
     var body: some View {
         ZStack {
-            CameraView(session: cameraModel.session)
+            if cameraModel.authorizationState == .authorized {
+                CameraView(session: cameraModel.session)
+                    .edgesIgnoringSafeArea(.all)
+                    .accessibilityIdentifier(UIElementID.Main.cameraView)
+            } else {
+                VStack(spacing: 12) {
+                    Text("Camera access is off.")
+                        .font(.headline)
+                        .foregroundColor(.white)
+                    Text("FaceAlterApp needs the camera for live face tracking.")
+                        .font(.subheadline)
+                        .foregroundColor(.white.opacity(0.85))
+                    Button {
+                        openCameraSettings()
+                    } label: {
+                        Text("Open System Settings")
+                            .font(.subheadline)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 8)
+                            .background(Color.white.opacity(0.2))
+                            .foregroundColor(.white)
+                            .cornerRadius(8)
+                    }
+                    .padding()
+                }
                 .edgesIgnoringSafeArea(.all)
-                .accessibilityIdentifier(UIElementID.Main.cameraView)
+            }
+
 
             if let styled = landmarkDetector.styledPreviewImage {
                 Image(nsImage: styled)
@@ -218,7 +251,7 @@ struct ContentView: View {
         .task {
             cameraModel.setLandmarkDetector(landmarkDetector)
             if !isTestEnvironment {
-                cameraModel.start()
+                cameraModel.prepareAndStart()
             }
             landmarkDetector.cameraModel = cameraModel
             landmarkDetector.referencePhotoStore = referencePhotoStore
