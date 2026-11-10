@@ -32,12 +32,14 @@ enum FaceWarpCompositor {
     /// same values to the unified log so a live run can be measured from a
     /// `log stream` capture instead of by eye.
     private static var lastTelemetryLogTime: Double = 0
+    private static var lastPoseDescription = "none"
 
     /// Clears all cross-frame smoothing state. Call between independent frame
     /// streams (and from test `setUp`) so no temporal state leaks across them.
     static func resetSmoothingState() {
         smoothing = SmoothingState()
         lastTelemetryLogTime = 0
+        lastPoseDescription = "none"
     }
     /// Full-frame face swap. The reference face is warped (TPS, reference
     /// landmarks -> live landmarks) at the LIVE frame resolution, then blended
@@ -238,6 +240,8 @@ enum FaceWarpCompositor {
                                               textureCacheKey: textureKey)
         }
 
+        let perspectiveProducedOverlay = overlayImage != nil
+
         if overlayImage == nil {
             // FALLBACK: warp reference -> live geometry at full live-frame resolution.
             let input = WarpPipeline.Input(referenceImage: relitRef,
@@ -356,7 +360,17 @@ enum FaceWarpCompositor {
             let telemetryLine = String(
                 format: "warp telemetry: renderMs=%.1f fps=%.1f pts=%d",
                 telemetry.renderDurationMs, telemetry.fps, telemetry.controlPointCount)
+                + " path=\(perspectiveProducedOverlay ? "perspective" : "tps-fallback")"
+                + " pose=\(lastPoseDescription)"
             AppLogger.warping.notice("\(telemetryLine, privacy: .public)")
+            // Issue #24 diagnosis: also drop the line into a file that can be
+            // read directly — unified-log captures proved unreliable for this
+            // (debug-level redaction, unbounded stream files). App Sandbox is
+            // off for these builds, so the direct write succeeds. Diagnostic
+            // scaffolding: remove together with the #24 fix.
+            try? telemetryLine.write(
+                toFile: "/Users/danielstevens/monarch-runs/facealterapp/issue24-telemetry-live.txt",
+                atomically: true, encoding: .utf8)
         }
 
         return (filtered, telemetry)
@@ -432,6 +446,11 @@ enum FaceWarpCompositor {
                               mouthLeft: mouthLeft, mouthRight: mouthRight)
 
         guard let pose = Face3DFitter.fit(observed: observed, size: liveSize) else { return nil }
+
+        // Issue #24 diagnosis: stash the solved pose so the 1 Hz telemetry
+        // line (and its diagnostic file drop) shows what the fitter solved.
+        lastPoseDescription = String(format: "tx=%.3f ty=%.3f scale=%.3f yaw=%.2f pitch=%.2f roll=%.2f",
+                                     pose.tx, pose.ty, pose.scale, pose.yaw, pose.pitch, pose.roll)
 
         // Reference face rect: use the DETECTED reference face rect (from the
         // store) when supplied so the mesh UVs sample the actual face pixels;
