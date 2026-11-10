@@ -41,6 +41,7 @@
 		00000000000000015000001F /* RealityKitOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000004F /* RealityKitOverlay.swift */; };
 		000000000000000160000001 /* AppLoggerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000060 /* AppLoggerTests.swift */; };
 		000000000000000160000002 /* CameraModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000061 /* CameraModelTests.swift */; };
+		00000000000000016000001C /* CameraAuthorizationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000008A /* CameraAuthorizationTests.swift */; };
 		000000000000000160000003 /* FaceBlendRendererTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000062 /* FaceBlendRendererTests.swift */; };
 		000000000000000160000004 /* FaceLandmarkDetectorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000063 /* FaceLandmarkDetectorTests.swift */; };
 		000000000000000160000005 /* FaceWarpCompositorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000064 /* FaceWarpCompositorTests.swift */; };
@@ -112,6 +113,7 @@
 		000000000000000000000120 /* FaceAlterApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FaceAlterApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		000000000000000000000060 /* AppLoggerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLoggerTests.swift; sourceTree = "<group>"; };
 		000000000000000000000061 /* CameraModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraModelTests.swift; sourceTree = "<group>"; };
+		00000000000000000000008A /* CameraAuthorizationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraAuthorizationTests.swift; sourceTree = "<group>"; };
 		000000000000000000000062 /* FaceBlendRendererTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceBlendRendererTests.swift; sourceTree = "<group>"; };
 		000000000000000000000063 /* FaceLandmarkDetectorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceLandmarkDetectorTests.swift; sourceTree = "<group>"; };
 		000000000000000000000064 /* FaceWarpCompositorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceWarpCompositorTests.swift; sourceTree = "<group>"; };
@@ -239,6 +241,7 @@
 		children = (
 		000000000000000000000060 /* AppLoggerTests.swift */,
 		000000000000000000000061 /* CameraModelTests.swift */,
+		00000000000000000000008A /* CameraAuthorizationTests.swift */,
 		000000000000000000000062 /* FaceBlendRendererTests.swift */,
 		000000000000000000000063 /* FaceLandmarkDetectorTests.swift */,
 		000000000000000000000064 /* FaceWarpCompositorTests.swift */,
@@ -496,6 +499,7 @@
 		00000000000000016000000C /* WarpPipelineTests.swift in Sources */,
 		000000000000000160000004 /* FaceLandmarkDetectorTests.swift in Sources */,
 		000000000000000160000002 /* CameraModelTests.swift in Sources */,
+		00000000000000016000001C /* CameraAuthorizationTests.swift in Sources */,
 		000000000000000160000005 /* FaceWarpCompositorTests.swift in Sources */,
 		000000000000000160000001 /* AppLoggerTests.swift in Sources */,
 		00000000000000016000000B /* ViewComponentTests.swift in Sources */,

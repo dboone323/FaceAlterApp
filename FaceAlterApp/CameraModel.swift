@@ -48,15 +48,6 @@ final class CameraModel: NSObject, ObservableObject, @unchecked Sendable {
 
     @Published private(set) var authorizationState: CameraAuthorizationState = .notDetermined
 
-    /// Asks the system for camera authorization, delivering the result to
-    /// `completion`. Wired to `AVCaptureDevice.requestAccess(for:)` in the
-    /// production override init.
-    private func requestAccessForVideo(completion: @escaping (Bool) -> Void) {
-        AVCaptureDevice.requestAccess(for: .video) { granted in
-            completion(granted)
-        }
-    }
-
     /// Drive the authorization flow, then start the capture session when
     /// authorized.
     func prepareAndStart() {
@@ -113,7 +104,7 @@ final class CameraModel: NSObject, ObservableObject, @unchecked Sendable {
     /// Asks the system for camera authorization. Injected as a seam so the
     /// authorization flow can be driven without a real device or the real
     /// TCC (issue #15).
-    private let accessRequester: (@escaping (Bool) -> Void) -> Void
+    private let accessRequester: (@Sendable @escaping (Bool) -> Void) -> Void
 
     override init() {
         self.videoDeviceProvider = { AVCaptureDevice.default(for: .video) }
@@ -133,7 +124,7 @@ final class CameraModel: NSObject, ObservableObject, @unchecked Sendable {
          authorizationStatusProvider: @escaping () -> AVAuthorizationStatus = {
              AVCaptureDevice.authorizationStatus(for: .video)
          },
-         accessRequester: @escaping (@escaping (Bool) -> Void) -> Void = { completion in
+         accessRequester: @escaping (@Sendable @escaping (Bool) -> Void) -> Void = { completion in
              AVCaptureDevice.requestAccess(for: .video) { granted in
                  completion(granted)
              }
