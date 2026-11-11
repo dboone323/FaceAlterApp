@@ -406,8 +406,16 @@ enum FaceWarpCompositor {
             return CGPoint(x: imgX, y: h - imgYBottom) // flip to top-left
         }
 
-        guard let leftEye = center(lm.leftEye),
-              let rightEye = center(lm.rightEye),
+        // Correspondence convention (issue #24): Face3DFitter's canonical
+        // anchors are IMAGE-space (anchor 0 projects to the image left),
+        // while Vision's leftEye/rightEye labels are ANATOMICAL (the
+        // subject's own left/right) — the subject's right eye appears on the
+        // image LEFT in the raw camera frame. Feed the fitter image-space
+        // eyes: imageLeftEye is Vision's rightEye and vice versa. Feeding
+        // them uncrossed made the solver compromise at yaw ~ -1.0 rad with a
+        // shrunken scale, throwing the rendered mesh off the face.
+        guard let imageLeftEye = center(lm.rightEye),
+              let imageRightEye = center(lm.leftEye),
               let nose = center(lm.nose),
               let outerLips = lm.outerLips?.normalizedPoints, outerLips.count >= 6 else {
             return nil
@@ -425,7 +433,7 @@ enum FaceWarpCompositor {
         // the fitted pose (and thus the rendered mesh) tracks the head smoothly
         // instead of jittering frame-to-frame. Reset when the frame size changes
         // so anchors from a different resolution can't leak in. ---
-        let rawAnchors = [leftEye, rightEye, nose, mouthLeft, mouthRight]
+        let rawAnchors = [imageLeftEye, imageRightEye, nose, mouthLeft, mouthRight]
         let a: CGFloat = 0.4
         let observed: [CGPoint]
         if let prev = Self.smoothing.anchors, prev.count == rawAnchors.count,
