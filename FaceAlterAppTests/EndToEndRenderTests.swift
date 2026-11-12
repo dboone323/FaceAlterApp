@@ -60,6 +60,7 @@ final class EndToEndRenderTests: XCTestCase {
            let png = rep.representation(using: .png, properties: [:]) {
             let out = FileManager.default.temporaryDirectory
                 .appendingPathComponent("e2e_warped_overlay.png")
+            defer { try? FileManager.default.removeItem(at: out) }
             try png.write(to: out)
             print("E2E overlay written: \(out.path)")
         }

@@ -10,41 +10,47 @@ RESULT      := build/FaceAlterApp.xcresult
 # genuine coverage regressions.
 COVERAGE_MIN := 88.0
 DERIVED_DATA := build/DerivedData
+# Retention (issue #26): rinse-and-repeat artifacts (DerivedData, per-test
+# xcresults, runs/ raw logs and drop files) are pruned by age on every gate
+# run — 7 days. Runs/ reports that back a merge decision are kept 30 days.
+RUNS_DIR := $(HOME)/Developer/FaceAlterApp/runs
 
-.PHONY: build test ci clean coverage test-deep test-ui xcresult-summary lint format stress-test
-build:
+.PHONY: build test ci clean coverage test-deep test-ui xcresult-summary lint format stress-test retention
+build: retention
 	xcodebuild -scheme $(SCHEME) -configuration $(CONFIG) \
 	  -destination '$(DESTINATION)' -derivedDataPath $(DERIVED_DATA) build
 
 # Runs the full suite with coverage instrumentation and writes a result bundle
 # that `make coverage` inspects.
-test:
+test: retention
 	rm -rf $(RESULT)
 	xcodebuild -scheme $(SCHEME) -configuration $(CONFIG) \
 	  -destination '$(DESTINATION)' -derivedDataPath $(DERIVED_DATA) -enableCodeCoverage YES \
 	  -resultBundlePath $(RESULT) test
-	@./Tools/scripts/xcresult-report.sh $(RESULT)
+	@./Tools/scripts/xcresult-report.sh $(RESULT) --prune
 
 # Unit test runner using Xcode test plan and modern xcresults
-test-deep:
+test-deep: retention
 	@mkdir -p build
 	@rm -rf build/FaceAlterApp-UnitTests.xcresult
 	xcodebuild test -project FaceAlterApp.xcodeproj -scheme $(SCHEME) -testPlan FaceAlterApp-UnitTests \
 	  -destination '$(DESTINATION)' -derivedDataPath $(DERIVED_DATA) -resultBundlePath build/FaceAlterApp-UnitTests.xcresult
-	@./Tools/scripts/xcresult-report.sh build/FaceAlterApp-UnitTests.xcresult
+	@./Tools/scripts/xcresult-report.sh build/FaceAlterApp-UnitTests.xcresult --prune
 
 # Comprehensive UI test runner
-test-ui:
+test-ui: retention
 	@mkdir -p build
 	@rm -rf build/FaceAlterApp-UITests.xcresult
 	xcodebuild test -project FaceAlterApp.xcodeproj -scheme $(SCHEME) -testPlan FaceAlterApp-UITests \
 	  -destination '$(DESTINATION)' -derivedDataPath $(DERIVED_DATA) -resultBundlePath build/FaceAlterApp-UITests.xcresult
-	@./Tools/scripts/xcresult-report.sh build/FaceAlterApp-UITests.xcresult
+	@./Tools/scripts/xcresult-report.sh build/FaceAlterApp-UITests.xcresult --prune
 
 # ThreadSanitizer unit stress test runner
-stress-test:
+stress-test: retention
+	@mkdir -p build
+	@rm -rf build/FaceAlterApp-StressTests.xcresult
 	xcodebuild test -scheme FaceAlterApp -testPlan FaceAlterApp-UnitTests \
-	  -destination 'platform=macOS' -derivedDataPath ./build/DerivedData -enableThreadSanitizer YES
+	  -destination 'platform=macOS' -derivedDataPath ./build/DerivedData -resultBundlePath build/FaceAlterApp-StressTests.xcresult -enableThreadSanitizer YES
 
 # Static analysis via SwiftLint
 lint:
@@ -68,7 +74,20 @@ coverage:
 	echo "FaceAlterApp.app line coverage: $$pct% (minimum $(COVERAGE_MIN)%)"; \
 	awk -v p="$$pct" -v m="$(COVERAGE_MIN)" 'BEGIN { if (p+0 < m+0) { printf "COVERAGE GATE FAILED: %s%% < %s%%\n", p, m; exit 1 } print "COVERAGE GATE PASSED" }'
 
-ci: lint build test coverage
+ci: retention lint build test coverage
+
+# Age-based retention (issue #26): DerivedData directories and xcresult bundles
+# older than 7 days, runs/ raw logs and drop files older than 7 days, runs/
+# reports older than 30 days. Runs before every build/test target so artifacts
+# are rinsed as newer ones arrive — nothing waits for `make clean`.
+retention:
+	@echo "== Pruning build artifacts older than 7 days =="
+	@find $(DERIVED_DATA) -type d -mtime +7 -exec rm -rf {} + 2>/dev/null || true
+	@find build -maxdepth 1 -name "*.xcresult" -type d -mtime +7 -exec rm -rf {} + 2>/dev/null || true
+	@echo "== Pruning runs/ raw logs and drop files older than 7 days =="
+	@find $(RUNS_DIR) -maxdepth 1 -type f \( -name "*.log" -o -name "*.done" \) -mtime +7 -print -delete 2>/dev/null || true
+	@echo "== Pruning runs/ reports older than 30 days =="
+	@find $(RUNS_DIR) -maxdepth 1 -type f -name "*.md" -mtime +30 -print -delete 2>/dev/null || true
 
 clean:
 	xcodebuild -scheme $(SCHEME) -configuration $(CONFIG) clean

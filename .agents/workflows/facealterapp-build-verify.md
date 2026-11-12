@@ -8,7 +8,7 @@ Steps:
 2. `make build`
 3. `make test-deep`
 4. Record pass/fail counts and xcresult path (`build/FaceAlterApp-UnitTests.xcresult`)
-5. If Metal/TPS tests fail, attach screenshot from `/tmp/facewarp_*.png` if present
+5. If Metal/TPS tests fail, attach screenshot from `$TMPDIR/e2e_warped_overlay.png` if present (written by EndToEndRenderTests)
 6. Optional: run `make test-ui` or `make stress-test`
 7. Report result to Linear or Notion
 
