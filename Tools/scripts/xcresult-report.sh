@@ -59,13 +59,20 @@ else
 fi
 
 # Optional prune of old xcresults in build/
+# 7-day retention: bundles older than 7 days are removed outright; the 5
+# most recent of what remains are kept, so the latest of each per-target
+# bundle is kept indefinitely.
 if [[ "${2:-}" == "--prune" || "${PRUNE:-0}" == "1" ]]; then
     echo ""
-    echo "── Pruning Old xcresult Bundles in build/ (keeping 5 most recent) ──"
-    find build -maxdepth 1 -name "*.xcresult" -type d | xargs ls -td | tail -n +6 | while read -r old_bundle; do
-        echo "Removing obsolete bundle: $old_bundle"
-        rm -rf "$old_bundle"
-    done
+    echo "── Pruning Old xcresult Bundles in build/ (7-day rule; keep 5 most recent) ──"
+    find build -maxdepth 1 -name "*.xcresult" -type d -mtime +7 -print -exec rm -rf {} + 2>/dev/null || true
+    REMAINING=$(find build -maxdepth 1 -name "*.xcresult" -type d -print)
+    if [[ -n "$REMAINING" ]]; then
+        echo "$REMAINING" | xargs ls -td | tail -n +6 | while read -r old_bundle; do
+            echo "Removing obsolete bundle: $old_bundle"
+            rm -rf "$old_bundle"
+        done
+    fi
 fi
 
 echo "================================================================="
