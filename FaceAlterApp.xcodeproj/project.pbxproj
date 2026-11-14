@@ -1,19 +1,12 @@
-		// !$*UTF8*$!
-		{
-		archiveVersion = 1;
-		classes = {
-		};
-		objectVersion = 90;
-		objects = {
-		
-		/* Begin PBXBuildFile section */
-		0000000000000001500000B1 /* test_face.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000006D /* test_face.jpg */; };
-		0000000000000001500000A1 /* WarpScreenUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0000000000000000000000A1 /* WarpScreenUITests.swift */; };
-		0000000000000001500000A2 /* Face3DViewerUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0000000000000001500000A3 /* Face3DViewerUITests.swift */; };
-		0000000000000001500000A4 /* UITestActivityHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0000000000000001500000A5 /* UITestActivityHelper.swift */; };
-		0000000000000001500000A6 /* ContentViewUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0000000000000001500000A7 /* ContentViewUITests.swift */; };
-		000000000000000160000018 /* Face3DViewerScreenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000160000019 /* Face3DViewerScreenTests.swift */; };
-		00000000000000016000001A /* WarpScreenComponentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000016000001B /* WarpScreenComponentTests.swift */; };
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 63;
+	objects = {
+
+/* Begin PBXBuildFile section */
 		000000000000000150000000 /* FaceAlterAppApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000030 /* FaceAlterAppApp.swift */; };
 		000000000000000150000001 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000031 /* ContentView.swift */; };
 		000000000000000150000002 /* CameraModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000033 /* CameraModel.swift */; };
@@ -26,12 +19,12 @@
 		000000000000000150000009 /* FaceWarpCompositor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000040 /* FaceWarpCompositor.swift */; };
 		000000000000000150000010 /* CameraView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000051 /* CameraView.swift */; };
 		000000000000000150000011 /* LandmarkOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000052 /* LandmarkOverlay.swift */; };
-		000000000000000150000020 /* Face3DViewerScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000076 /* Face3DViewerScreen.swift */; };
 		000000000000000150000013 /* FaceBlendRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000041 /* FaceBlendRenderer.swift */; };
 		000000000000000150000014 /* VideoRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000042 /* VideoRecorder.swift */; };
 		000000000000000150000015 /* SendableFaceObservation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000043 /* SendableFaceObservation.swift */; };
 		000000000000000150000016 /* HeadPoseEstimator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000044 /* HeadPoseEstimator.swift */; };
 		000000000000000150000017 /* PoseTransformer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000045 /* PoseTransformer.swift */; };
+		000000000000000150000018 /* HeadPoseEstimatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000046 /* HeadPoseEstimatorTests.swift */; };
 		000000000000000150000019 /* Face3DModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000047 /* Face3DModel.swift */; };
 		00000000000000015000001A /* Face3DFitter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000048 /* Face3DFitter.swift */; };
 		00000000000000015000001B /* PerspectiveMeshRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000049 /* PerspectiveMeshRenderer.swift */; };
@@ -39,9 +32,14 @@
 		00000000000000015000001D /* RAW9Processor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000004D /* RAW9Processor.swift */; };
 		00000000000000015000001E /* FaceTrackingSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000004E /* FaceTrackingSession.swift */; };
 		00000000000000015000001F /* RealityKitOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000004F /* RealityKitOverlay.swift */; };
+		000000000000000150000020 /* Face3DViewerScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000076 /* Face3DViewerScreen.swift */; };
+		0000000000000001500000A1 /* WarpScreenUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0000000000000000000000A1 /* WarpScreenUITests.swift */; };
+		0000000000000001500000A2 /* Face3DViewerUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0000000000000001500000A3 /* Face3DViewerUITests.swift */; };
+		0000000000000001500000A4 /* UITestActivityHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0000000000000001500000A5 /* UITestActivityHelper.swift */; };
+		0000000000000001500000A6 /* ContentViewUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0000000000000001500000A7 /* ContentViewUITests.swift */; };
+		0000000000000001500000B1 /* test_face.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000006D /* test_face.jpg */; };
 		000000000000000160000001 /* AppLoggerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000060 /* AppLoggerTests.swift */; };
 		000000000000000160000002 /* CameraModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000061 /* CameraModelTests.swift */; };
-		00000000000000016000001C /* CameraAuthorizationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000008A /* CameraAuthorizationTests.swift */; };
 		000000000000000160000003 /* FaceBlendRendererTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000062 /* FaceBlendRendererTests.swift */; };
 		000000000000000160000004 /* FaceLandmarkDetectorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000063 /* FaceLandmarkDetectorTests.swift */; };
 		000000000000000160000005 /* FaceWarpCompositorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000064 /* FaceWarpCompositorTests.swift */; };
@@ -50,9 +48,6 @@
 		000000000000000160000008 /* TPSWarpTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000067 /* TPSWarpTests.swift */; };
 		000000000000000160000009 /* TestFactory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000068 /* TestFactory.swift */; };
 		00000000000000016000000A /* VideoRecorderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000069 /* VideoRecorderTests.swift */; };
-		000000000000000160000015 /* RAW9ProcessorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000077 /* RAW9ProcessorTests.swift */; };
-		000000000000000160000017 /* RealityKitOverlayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000079 /* RealityKitOverlayTests.swift */; };
-		000000000000000160000016 /* FaceTrackingSessionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000078 /* FaceTrackingSessionTests.swift */; };
 		00000000000000016000000B /* ViewComponentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000006A /* ViewComponentTests.swift */; };
 		00000000000000016000000C /* WarpPipelineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000006B /* WarpPipelineTests.swift */; };
 		00000000000000016000000D /* ScreenRenderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000006C /* ScreenRenderTests.swift */; };
@@ -61,9 +56,14 @@
 		000000000000000160000010 /* EndToEndRenderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000071 /* EndToEndRenderTests.swift */; };
 		000000000000000160000011 /* OrientationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000072 /* OrientationTests.swift */; };
 		000000000000000160000012 /* EmpiricalOrientationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000073 /* EmpiricalOrientationTests.swift */; };
-		000000000000000150000018 /* HeadPoseEstimatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000046 /* HeadPoseEstimatorTests.swift */; };
 		000000000000000160000013 /* Perspective3DTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000074 /* Perspective3DTests.swift */; };
 		000000000000000160000014 /* PerspectiveEvidenceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000075 /* PerspectiveEvidenceTests.swift */; };
+		000000000000000160000015 /* RAW9ProcessorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000077 /* RAW9ProcessorTests.swift */; };
+		000000000000000160000016 /* FaceTrackingSessionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000078 /* FaceTrackingSessionTests.swift */; };
+		000000000000000160000017 /* RealityKitOverlayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000079 /* RealityKitOverlayTests.swift */; };
+		000000000000000160000018 /* Face3DViewerScreenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000160000019 /* Face3DViewerScreenTests.swift */; };
+		00000000000000016000001A /* WarpScreenComponentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000016000001B /* WarpScreenComponentTests.swift */; };
+		00000000000000016000001C /* CameraAuthorizationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000008A /* CameraAuthorizationTests.swift */; };
 		000000000000000170000001 /* AccessibilityIdentifiers.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000081 /* AccessibilityIdentifiers.swift */; };
 		000000000000000170000002 /* WarpExecutionTelemetry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000082 /* WarpExecutionTelemetry.swift */; };
 		000000000000000170000003 /* FacePreset.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000083 /* FacePreset.swift */; };
@@ -74,16 +74,26 @@
 		000000000000000170000008 /* PresetCarouselView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000088 /* PresetCarouselView.swift */; };
 		000000000000000170000009 /* AccessibilityIdentifiers.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000081 /* AccessibilityIdentifiers.swift */; };
 		00000000000000017000000A /* FacePresetTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000089 /* FacePresetTests.swift */; };
-		/* End PBXBuildFile section */
-		
-		/* Begin PBXFileReference section */
-		0000000000000000000000A1 /* WarpScreenUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WarpScreenUITests.swift; sourceTree = "<group>"; };
-		0000000000000001500000A3 /* Face3DViewerUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Face3DViewerUITests.swift; sourceTree = "<group>"; };
-		0000000000000001500000A5 /* UITestActivityHelper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UITestActivityHelper.swift; sourceTree = "<group>"; };
-		0000000000000001500000A7 /* ContentViewUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentViewUITests.swift; sourceTree = "<group>"; };
-		000000000000000160000019 /* Face3DViewerScreenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Face3DViewerScreenTests.swift; sourceTree = "<group>"; };
-		00000000000000016000001B /* WarpScreenComponentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WarpScreenComponentTests.swift; sourceTree = "<group>"; };
-		0000000000000000000000A3 /* FaceAlterAppUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FaceAlterAppUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		000000000000000171000000 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 000000000000000000000000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 000000000000000100000000;
+			remoteInfo = FaceAlterApp;
+		};
+		000000000000000173000000 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 000000000000000000000000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 000000000000000100000000;
+			remoteInfo = FaceAlterApp;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
 		000000000000000000000030 /* FaceAlterAppApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceAlterAppApp.swift; sourceTree = "<group>"; };
 		000000000000000000000031 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		000000000000000000000032 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
@@ -100,6 +110,7 @@
 		000000000000000000000043 /* SendableFaceObservation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SendableFaceObservation.swift; sourceTree = "<group>"; };
 		000000000000000000000044 /* HeadPoseEstimator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeadPoseEstimator.swift; sourceTree = "<group>"; };
 		000000000000000000000045 /* PoseTransformer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PoseTransformer.swift; sourceTree = "<group>"; };
+		000000000000000000000046 /* HeadPoseEstimatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeadPoseEstimatorTests.swift; sourceTree = "<group>"; };
 		000000000000000000000047 /* Face3DModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Face3DModel.swift; sourceTree = "<group>"; };
 		000000000000000000000048 /* Face3DFitter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Face3DFitter.swift; sourceTree = "<group>"; };
 		000000000000000000000049 /* PerspectiveMeshRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PerspectiveMeshRenderer.swift; sourceTree = "<group>"; };
@@ -109,11 +120,8 @@
 		00000000000000000000004F /* RealityKitOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RealityKitOverlay.swift; sourceTree = "<group>"; };
 		000000000000000000000051 /* CameraView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraView.swift; sourceTree = "<group>"; };
 		000000000000000000000052 /* LandmarkOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LandmarkOverlay.swift; sourceTree = "<group>"; };
-		000000000000000000000076 /* Face3DViewerScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Face3DViewerScreen.swift; sourceTree = "<group>"; };
-		000000000000000000000120 /* FaceAlterApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FaceAlterApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		000000000000000000000060 /* AppLoggerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLoggerTests.swift; sourceTree = "<group>"; };
 		000000000000000000000061 /* CameraModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraModelTests.swift; sourceTree = "<group>"; };
-		00000000000000000000008A /* CameraAuthorizationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraAuthorizationTests.swift; sourceTree = "<group>"; };
 		000000000000000000000062 /* FaceBlendRendererTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceBlendRendererTests.swift; sourceTree = "<group>"; };
 		000000000000000000000063 /* FaceLandmarkDetectorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceLandmarkDetectorTests.swift; sourceTree = "<group>"; };
 		000000000000000000000064 /* FaceWarpCompositorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceWarpCompositorTests.swift; sourceTree = "<group>"; };
@@ -122,22 +130,21 @@
 		000000000000000000000067 /* TPSWarpTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TPSWarpTests.swift; sourceTree = "<group>"; };
 		000000000000000000000068 /* TestFactory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestFactory.swift; sourceTree = "<group>"; };
 		000000000000000000000069 /* VideoRecorderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoRecorderTests.swift; sourceTree = "<group>"; };
-		000000000000000000000077 /* RAW9ProcessorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RAW9ProcessorTests.swift; sourceTree = "<group>"; };
-		000000000000000000000079 /* RealityKitOverlayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RealityKitOverlayTests.swift; sourceTree = "<group>"; };
-		000000000000000000000078 /* FaceTrackingSessionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceTrackingSessionTests.swift; sourceTree = "<group>"; };
 		00000000000000000000006A /* ViewComponentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewComponentTests.swift; sourceTree = "<group>"; };
 		00000000000000000000006B /* WarpPipelineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WarpPipelineTests.swift; sourceTree = "<group>"; };
 		00000000000000000000006C /* ScreenRenderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenRenderTests.swift; sourceTree = "<group>"; };
 		00000000000000000000006D /* test_face.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = test_face.jpg; sourceTree = "<group>"; };
 		00000000000000000000006E /* test_face_expressive.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = test_face_expressive.jpg; sourceTree = "<group>"; };
+		00000000000000000000006F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		000000000000000000000071 /* EndToEndRenderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EndToEndRenderTests.swift; sourceTree = "<group>"; };
 		000000000000000000000072 /* OrientationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrientationTests.swift; sourceTree = "<group>"; };
 		000000000000000000000073 /* EmpiricalOrientationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmpiricalOrientationTests.swift; sourceTree = "<group>"; };
-		000000000000000000000046 /* HeadPoseEstimatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeadPoseEstimatorTests.swift; sourceTree = "<group>"; };
 		000000000000000000000074 /* Perspective3DTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Perspective3DTests.swift; sourceTree = "<group>"; };
 		000000000000000000000075 /* PerspectiveEvidenceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PerspectiveEvidenceTests.swift; sourceTree = "<group>"; };
-		00000000000000000000006F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		000000000000000000000121 /* FaceAlterAppTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FaceAlterAppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		000000000000000000000076 /* Face3DViewerScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Face3DViewerScreen.swift; sourceTree = "<group>"; };
+		000000000000000000000077 /* RAW9ProcessorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RAW9ProcessorTests.swift; sourceTree = "<group>"; };
+		000000000000000000000078 /* FaceTrackingSessionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceTrackingSessionTests.swift; sourceTree = "<group>"; };
+		000000000000000000000079 /* RealityKitOverlayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RealityKitOverlayTests.swift; sourceTree = "<group>"; };
 		000000000000000000000081 /* AccessibilityIdentifiers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccessibilityIdentifiers.swift; sourceTree = "<group>"; };
 		000000000000000000000082 /* WarpExecutionTelemetry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WarpExecutionTelemetry.swift; sourceTree = "<group>"; };
 		000000000000000000000083 /* FacePreset.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FacePreset.swift; sourceTree = "<group>"; };
@@ -147,613 +154,656 @@
 		000000000000000000000087 /* BeforeAfterSplitView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BeforeAfterSplitView.swift; sourceTree = "<group>"; };
 		000000000000000000000088 /* PresetCarouselView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresetCarouselView.swift; sourceTree = "<group>"; };
 		000000000000000000000089 /* FacePresetTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FacePresetTests.swift; sourceTree = "<group>"; };
-		/* End PBXFileReference section */
-		
-		/* Begin PBXFrameworksBuildPhase section */
-		000000000000000132000000 /* Frameworks */ = {
-		isa = PBXFrameworksBuildPhase;
-		files = (
-		);
-		};
+		00000000000000000000008A /* CameraAuthorizationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraAuthorizationTests.swift; sourceTree = "<group>"; };
+		0000000000000000000000A1 /* WarpScreenUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WarpScreenUITests.swift; sourceTree = "<group>"; };
+		0000000000000000000000A3 /* FaceAlterAppUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FaceAlterAppUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		000000000000000000000120 /* FaceAlterApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FaceAlterApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		000000000000000000000121 /* FaceAlterAppTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FaceAlterAppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		0000000000000001500000A3 /* Face3DViewerUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Face3DViewerUITests.swift; sourceTree = "<group>"; };
+		0000000000000001500000A5 /* UITestActivityHelper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UITestActivityHelper.swift; sourceTree = "<group>"; };
+		0000000000000001500000A7 /* ContentViewUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentViewUITests.swift; sourceTree = "<group>"; };
+		000000000000000160000019 /* Face3DViewerScreenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Face3DViewerScreenTests.swift; sourceTree = "<group>"; };
+		00000000000000016000001B /* WarpScreenComponentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WarpScreenComponentTests.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
 		000000000000000130000000 /* Frameworks */ = {
-		isa = PBXFrameworksBuildPhase;
-		files = (
-		);
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
 		};
 		000000000000000131000000 /* Frameworks */ = {
-		isa = PBXFrameworksBuildPhase;
-		files = (
-		);
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
 		};
-		/* End PBXFrameworksBuildPhase section */
-		
-		/* Begin PBXGroup section */
-		0000000000000000000000A2 /* FaceAlterAppUITests */ = {
-		isa = PBXGroup;
-		children = (
-		0000000000000000000000A1 /* WarpScreenUITests.swift */,
-		0000000000000001500000A3 /* Face3DViewerUITests.swift */,
-		0000000000000001500000A5 /* UITestActivityHelper.swift */,
-		0000000000000001500000A7 /* ContentViewUITests.swift */,
-		);
-		path = FaceAlterAppUITests;
-		sourceTree = "<group>";
+		000000000000000132000000 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
 		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
 		000000000000000000000001 = {
-		isa = PBXGroup;
-		children = (
-		000000000000000000000010 /* FaceAlterApp */,
-		000000000000000000000070 /* FaceAlterAppTests */,
-		0000000000000000000000A2 /* FaceAlterAppUITests */,
-		000000000000000000000020 /* Products */,
-		);
-		sourceTree = "<group>";
+			isa = PBXGroup;
+			children = (
+				000000000000000000000010 /* FaceAlterApp */,
+				000000000000000000000070 /* FaceAlterAppTests */,
+				0000000000000000000000A2 /* FaceAlterAppUITests */,
+				000000000000000000000020 /* Products */,
+			);
+			sourceTree = "<group>";
 		};
 		000000000000000000000010 /* FaceAlterApp */ = {
-		isa = PBXGroup;
-		children = (
-		000000000000000000000030 /* FaceAlterAppApp.swift */,
-		000000000000000000000031 /* ContentView.swift */,
-		000000000000000000000032 /* Info.plist */,
-		000000000000000000000033 /* CameraModel.swift */,
-		000000000000000000000034 /* FaceLandmarkDetector.swift */,
-		000000000000000000000035 /* WarpPipeline.swift */,
-		000000000000000000000036 /* ReferencePhotoStore.swift */,
-		000000000000000000000037 /* TPSWarp.swift */,
-		000000000000000000000038 /* WarpScreen.swift */,
-		000000000000000000000039 /* FilterPipeline.swift */,
-		000000000000000000000040 /* FaceWarpCompositor.swift */,
-		000000000000000000000041 /* FaceBlendRenderer.swift */,
-		000000000000000000000042 /* VideoRecorder.swift */,
-		000000000000000000000043 /* SendableFaceObservation.swift */,
-		000000000000000000000044 /* HeadPoseEstimator.swift */,
-		000000000000000000000045 /* PoseTransformer.swift */,
-		000000000000000000000047 /* Face3DModel.swift */,
-		000000000000000000000048 /* Face3DFitter.swift */,
-		000000000000000000000049 /* PerspectiveMeshRenderer.swift */,
-		00000000000000000000004A /* FaceRelighting.swift */,
-		00000000000000000000004D /* RAW9Processor.swift */,
-		00000000000000000000004E /* FaceTrackingSession.swift */,
-		00000000000000000000004F /* RealityKitOverlay.swift */,
-		000000000000000000000081 /* AccessibilityIdentifiers.swift */,
-		000000000000000000000082 /* WarpExecutionTelemetry.swift */,
-		000000000000000000000083 /* FacePreset.swift */,
-		000000000000000000000084 /* PresetStore.swift */,
-		000000000000000000000085 /* PresetMorphEngine.swift */,
-		000000000000000000000086 /* ARFeatureRenderer.swift */,
-		000000000000000000000050 /* Views */,
-		);
-		path = FaceAlterApp;
-		sourceTree = "<group>";
+			isa = PBXGroup;
+			children = (
+				000000000000000000000030 /* FaceAlterAppApp.swift */,
+				000000000000000000000031 /* ContentView.swift */,
+				000000000000000000000032 /* Info.plist */,
+				000000000000000000000033 /* CameraModel.swift */,
+				000000000000000000000034 /* FaceLandmarkDetector.swift */,
+				000000000000000000000035 /* WarpPipeline.swift */,
+				000000000000000000000036 /* ReferencePhotoStore.swift */,
+				000000000000000000000037 /* TPSWarp.swift */,
+				000000000000000000000038 /* WarpScreen.swift */,
+				000000000000000000000039 /* FilterPipeline.swift */,
+				000000000000000000000040 /* FaceWarpCompositor.swift */,
+				000000000000000000000041 /* FaceBlendRenderer.swift */,
+				000000000000000000000042 /* VideoRecorder.swift */,
+				000000000000000000000043 /* SendableFaceObservation.swift */,
+				000000000000000000000044 /* HeadPoseEstimator.swift */,
+				000000000000000000000045 /* PoseTransformer.swift */,
+				000000000000000000000047 /* Face3DModel.swift */,
+				000000000000000000000048 /* Face3DFitter.swift */,
+				000000000000000000000049 /* PerspectiveMeshRenderer.swift */,
+				00000000000000000000004A /* FaceRelighting.swift */,
+				00000000000000000000004D /* RAW9Processor.swift */,
+				00000000000000000000004E /* FaceTrackingSession.swift */,
+				00000000000000000000004F /* RealityKitOverlay.swift */,
+				000000000000000000000081 /* AccessibilityIdentifiers.swift */,
+				000000000000000000000082 /* WarpExecutionTelemetry.swift */,
+				000000000000000000000083 /* FacePreset.swift */,
+				000000000000000000000084 /* PresetStore.swift */,
+				000000000000000000000085 /* PresetMorphEngine.swift */,
+				000000000000000000000086 /* ARFeatureRenderer.swift */,
+				000000000000000000000050 /* Views */,
+			);
+			path = FaceAlterApp;
+			sourceTree = "<group>";
 		};
 		000000000000000000000020 /* Products */ = {
-		isa = PBXGroup;
-		children = (
-		000000000000000000000120 /* FaceAlterApp.app */,
-		000000000000000000000121 /* FaceAlterAppTests.xctest */,
-		0000000000000000000000A3 /* FaceAlterAppUITests.xctest */,
-		);
-		name = Products;
-		sourceTree = "<group>";
-		};
-		000000000000000000000070 /* FaceAlterAppTests */ = {
-		isa = PBXGroup;
-		children = (
-		000000000000000000000060 /* AppLoggerTests.swift */,
-		000000000000000000000061 /* CameraModelTests.swift */,
-		00000000000000000000008A /* CameraAuthorizationTests.swift */,
-		000000000000000000000062 /* FaceBlendRendererTests.swift */,
-		000000000000000000000063 /* FaceLandmarkDetectorTests.swift */,
-		000000000000000000000064 /* FaceWarpCompositorTests.swift */,
-		000000000000000000000065 /* FilterPipelineTests.swift */,
-		000000000000000000000066 /* ReferencePhotoStoreTests.swift */,
-		000000000000000000000067 /* TPSWarpTests.swift */,
-		000000000000000000000068 /* TestFactory.swift */,
-		000000000000000000000069 /* VideoRecorderTests.swift */,
-		000000000000000000000077 /* RAW9ProcessorTests.swift */,
-		000000000000000000000079 /* RealityKitOverlayTests.swift */,
-		000000000000000000000078 /* FaceTrackingSessionTests.swift */,
-		00000000000000000000006A /* ViewComponentTests.swift */,
-		00000000000000000000006B /* WarpPipelineTests.swift */,
-		00000000000000000000006C /* ScreenRenderTests.swift */,
-		00000000000000000000006D /* test_face.jpg */,
-		00000000000000000000006E /* test_face_expressive.jpg */,
-		000000000000000000000071 /* EndToEndRenderTests.swift */,
-		000000000000000000000072 /* OrientationTests.swift */,
-		000000000000000000000073 /* EmpiricalOrientationTests.swift */,
-		000000000000000000000046 /* HeadPoseEstimatorTests.swift */,
-		000000000000000000000074 /* Perspective3DTests.swift */,
-		000000000000000000000075 /* PerspectiveEvidenceTests.swift */,
-		000000000000000160000019 /* Face3DViewerScreenTests.swift */,
-		00000000000000016000001B /* WarpScreenComponentTests.swift */,
-		000000000000000000000089 /* FacePresetTests.swift */,
-		00000000000000000000006F /* Info.plist */,
-		);
-		path = FaceAlterAppTests;
-		sourceTree = "<group>";
+			isa = PBXGroup;
+			children = (
+				000000000000000000000120 /* FaceAlterApp.app */,
+				000000000000000000000121 /* FaceAlterAppTests.xctest */,
+				0000000000000000000000A3 /* FaceAlterAppUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
 		};
 		000000000000000000000050 /* Views */ = {
-		isa = PBXGroup;
-		children = (
-		000000000000000000000051 /* CameraView.swift */,
-		000000000000000000000052 /* LandmarkOverlay.swift */,
-		000000000000000000000076 /* Face3DViewerScreen.swift */,
-		000000000000000000000087 /* BeforeAfterSplitView.swift */,
-		000000000000000000000088 /* PresetCarouselView.swift */,
-		);
-		path = Views;
-		sourceTree = "<group>";
+			isa = PBXGroup;
+			children = (
+				000000000000000000000051 /* CameraView.swift */,
+				000000000000000000000052 /* LandmarkOverlay.swift */,
+				000000000000000000000076 /* Face3DViewerScreen.swift */,
+				000000000000000000000087 /* BeforeAfterSplitView.swift */,
+				000000000000000000000088 /* PresetCarouselView.swift */,
+			);
+			path = Views;
+			sourceTree = "<group>";
 		};
-		/* End PBXGroup section */
-		
-		/* Begin PBXNativeTarget section */
-		000000000000000102000000 /* FaceAlterAppUITests */ = {
-		isa = PBXNativeTarget;
-		buildConfigurationList = 000000000000000112000000 /* Build configuration list for PBXNativeTarget "FaceAlterAppUITests" */;
-		buildPhases = (
-		000000000000000122000000 /* Sources */,
-		000000000000000132000000 /* Frameworks */,
-		000000000000000142000000 /* Resources */,
-		);
-		buildRules = (
-		);
-		dependencies = (
-		000000000000000172000000 /* PBXTargetDependency */,
-		);
-		name = FaceAlterAppUITests;
-		productName = FaceAlterAppUITests;
-		productReference = 0000000000000000000000A3 /* FaceAlterAppUITests.xctest */;
-		productType = "com.apple.product-type.bundle.ui-testing";
+		000000000000000000000070 /* FaceAlterAppTests */ = {
+			isa = PBXGroup;
+			children = (
+				000000000000000000000060 /* AppLoggerTests.swift */,
+				000000000000000000000061 /* CameraModelTests.swift */,
+				00000000000000000000008A /* CameraAuthorizationTests.swift */,
+				000000000000000000000062 /* FaceBlendRendererTests.swift */,
+				000000000000000000000063 /* FaceLandmarkDetectorTests.swift */,
+				000000000000000000000064 /* FaceWarpCompositorTests.swift */,
+				000000000000000000000065 /* FilterPipelineTests.swift */,
+				000000000000000000000066 /* ReferencePhotoStoreTests.swift */,
+				000000000000000000000067 /* TPSWarpTests.swift */,
+				000000000000000000000068 /* TestFactory.swift */,
+				000000000000000000000069 /* VideoRecorderTests.swift */,
+				000000000000000000000077 /* RAW9ProcessorTests.swift */,
+				000000000000000000000079 /* RealityKitOverlayTests.swift */,
+				000000000000000000000078 /* FaceTrackingSessionTests.swift */,
+				00000000000000000000006A /* ViewComponentTests.swift */,
+				00000000000000000000006B /* WarpPipelineTests.swift */,
+				00000000000000000000006C /* ScreenRenderTests.swift */,
+				00000000000000000000006D /* test_face.jpg */,
+				00000000000000000000006E /* test_face_expressive.jpg */,
+				000000000000000000000071 /* EndToEndRenderTests.swift */,
+				000000000000000000000072 /* OrientationTests.swift */,
+				000000000000000000000073 /* EmpiricalOrientationTests.swift */,
+				000000000000000000000046 /* HeadPoseEstimatorTests.swift */,
+				000000000000000000000074 /* Perspective3DTests.swift */,
+				000000000000000000000075 /* PerspectiveEvidenceTests.swift */,
+				000000000000000160000019 /* Face3DViewerScreenTests.swift */,
+				00000000000000016000001B /* WarpScreenComponentTests.swift */,
+				000000000000000000000089 /* FacePresetTests.swift */,
+				00000000000000000000006F /* Info.plist */,
+			);
+			path = FaceAlterAppTests;
+			sourceTree = "<group>";
 		};
+		0000000000000000000000A2 /* FaceAlterAppUITests */ = {
+			isa = PBXGroup;
+			children = (
+				0000000000000000000000A1 /* WarpScreenUITests.swift */,
+				0000000000000001500000A3 /* Face3DViewerUITests.swift */,
+				0000000000000001500000A5 /* UITestActivityHelper.swift */,
+				0000000000000001500000A7 /* ContentViewUITests.swift */,
+			);
+			path = FaceAlterAppUITests;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
 		000000000000000100000000 /* FaceAlterApp */ = {
-		isa = PBXNativeTarget;
-		buildConfigurationList = 000000000000000110000000 /* Build configuration list for PBXNativeTarget "FaceAlterApp" */;
-		buildPhases = (
-		000000000000000120000000 /* Sources */,
-		000000000000000130000000 /* Frameworks */,
-		000000000000000140000000 /* Resources */,
-		);
-		buildRules = (
-		);
-		dependencies = (
-		);
-		name = FaceAlterApp;
-		productName = FaceAlterApp;
-		productReference = 000000000000000000000120 /* FaceAlterApp.app */;
-		productType = "com.apple.product-type.application";
+			isa = PBXNativeTarget;
+			buildConfigurationList = 000000000000000110000000 /* Build configuration list for PBXNativeTarget "FaceAlterApp" */;
+			buildPhases = (
+				000000000000000120000000 /* Sources */,
+				000000000000000130000000 /* Frameworks */,
+				000000000000000140000000 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = FaceAlterApp;
+			packageProductDependencies = (
+			);
+			productName = FaceAlterApp;
+			productReference = 000000000000000000000120 /* FaceAlterApp.app */;
+			productType = "com.apple.product-type.application";
 		};
 		000000000000000101000000 /* FaceAlterAppTests */ = {
-		isa = PBXNativeTarget;
-		buildConfigurationList = 000000000000000111000000 /* Build configuration list for PBXNativeTarget "FaceAlterAppTests" */;
-		buildPhases = (
-		000000000000000121000000 /* Sources */,
-		000000000000000131000000 /* Frameworks */,
-		000000000000000141000000 /* Resources */,
-		);
-		buildRules = (
-		);
-		dependencies = (
-		000000000000000170000000 /* PBXTargetDependency */,
-		);
-		name = FaceAlterAppTests;
-		productName = FaceAlterAppTests;
-		productReference = 000000000000000000000121 /* FaceAlterAppTests.xctest */;
-		productType = "com.apple.product-type.bundle.unit-test";
+			isa = PBXNativeTarget;
+			buildConfigurationList = 000000000000000111000000 /* Build configuration list for PBXNativeTarget "FaceAlterAppTests" */;
+			buildPhases = (
+				000000000000000121000000 /* Sources */,
+				000000000000000131000000 /* Frameworks */,
+				000000000000000141000000 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				000000000000000170000000 /* PBXTargetDependency */,
+			);
+			name = FaceAlterAppTests;
+			packageProductDependencies = (
+			);
+			productName = FaceAlterAppTests;
+			productReference = 000000000000000000000121 /* FaceAlterAppTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
 		};
-		/* End PBXNativeTarget section */
-		
-		/* Begin PBXProject section */
+		000000000000000102000000 /* FaceAlterAppUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 000000000000000112000000 /* Build configuration list for PBXNativeTarget "FaceAlterAppUITests" */;
+			buildPhases = (
+				000000000000000122000000 /* Sources */,
+				000000000000000132000000 /* Frameworks */,
+				000000000000000142000000 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				000000000000000172000000 /* PBXTargetDependency */,
+			);
+			name = FaceAlterAppUITests;
+			packageProductDependencies = (
+			);
+			productName = FaceAlterAppUITests;
+			productReference = 0000000000000000000000A3 /* FaceAlterAppUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
 		000000000000000000000000 /* Project object */ = {
-		isa = PBXProject;
-		attributes = {
-		BuildIndependentTargetsInParallel = 1;
-		LastSwiftUpdateCheck = 2700;
-		LastUpgradeCheck = 2700;
-		TargetAttributes = {
-		000000000000000100000000 = {
-		CreatedOnToolsVersion = 27A5209h;
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2700;
+				LastUpgradeCheck = 2700;
+				TargetAttributes = {
+					000000000000000100000000 = {
+						CreatedOnToolsVersion = 27A5209h;
+					};
+					000000000000000101000000 = {
+						CreatedOnToolsVersion = 27A5209h;
+						TestTargetID = 000000000000000100000000;
+					};
+					000000000000000102000000 = {
+						CreatedOnToolsVersion = 27A5209h;
+						TestTargetID = 000000000000000100000000;
+					};
+				};
+			};
+			buildConfigurationList = 000000000000000010000000 /* Build configuration list for PBXProject "FaceAlterApp" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 000000000000000000000001;
+			minimizedProjectReferenceProxies = 1;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				000000000000000100000000 /* FaceAlterApp */,
+				000000000000000101000000 /* FaceAlterAppTests */,
+				000000000000000102000000 /* FaceAlterAppUITests */,
+			);
 		};
-		000000000000000101000000 = {
-		CreatedOnToolsVersion = 27A5209h;
-		TestTargetID = 000000000000000100000000;
-		};
-		000000000000000102000000 = {
-		CreatedOnToolsVersion = 27A5209h;
-		TestTargetID = 000000000000000100000000;
-		};
-		};
-		};
-		buildConfigurationList = 000000000000000010000000 /* Build configuration list for PBXProject "FaceAlterApp" */;
-		compatibilityVersion = "Xcode 14.0";
-		developmentRegion = en;
-		hasScannedForEncodings = 0;
-		knownRegions = (
-		en,
-		Base,
-		);
-		mainGroup = 000000000000000000000001;
-		minimizedProjectReferenceProxies = 1;
-		preferredProjectObjectVersion = 90;
-		projectDirPath = "";
-		projectRoot = "";
-		targets = (
-		000000000000000100000000 /* FaceAlterApp */,
-		000000000000000101000000 /* FaceAlterAppTests */,
-		000000000000000102000000 /* FaceAlterAppUITests */,
-		);
-		};
-		/* End PBXProject section */
-		
-		/* Begin PBXContainerItemProxy section */
-		000000000000000173000000 /* PBXContainerItemProxy */ = {
-		isa = PBXContainerItemProxy;
-		containerPortal = 000000000000000000000000 /* Project object */;
-		proxyType = 1;
-		remoteGlobalIDString = 000000000000000100000000;
-		remoteInfo = FaceAlterApp;
-		};
-		000000000000000171000000 /* PBXContainerItemProxy */ = {
-		isa = PBXContainerItemProxy;
-		containerPortal = 000000000000000000000000 /* Project object */;
-		proxyType = 1;
-		remoteGlobalIDString = 000000000000000100000000;
-		remoteInfo = FaceAlterApp;
-		};
-		/* End PBXContainerItemProxy section */
-		
-		/* Begin PBXTargetDependency section */
-		000000000000000172000000 /* PBXTargetDependency */ = {
-		isa = PBXTargetDependency;
-		target = 000000000000000100000000 /* FaceAlterApp */;
-		targetProxy = 000000000000000173000000 /* PBXContainerItemProxy */;
-		};
-		000000000000000170000000 /* PBXTargetDependency */ = {
-		isa = PBXTargetDependency;
-		target = 000000000000000100000000 /* FaceAlterApp */;
-		targetProxy = 000000000000000171000000 /* PBXContainerItemProxy */;
-		};
-		/* End PBXTargetDependency section */
-		
-		/* Begin PBXResourcesBuildPhase section */
-		000000000000000142000000 /* Resources */ = {
-		isa = PBXResourcesBuildPhase;
-		files = (
-		0000000000000001500000B1 /* test_face.jpg in Resources */,
-		);
-		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
 		000000000000000140000000 /* Resources */ = {
-		isa = PBXResourcesBuildPhase;
-		files = (
-		);
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
 		};
 		000000000000000141000000 /* Resources */ = {
-		isa = PBXResourcesBuildPhase;
-		files = (
-		00000000000000016000000E /* test_face.jpg in Resources */,
-		00000000000000016000000F /* test_face_expressive.jpg in Resources */,
-		);
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				00000000000000016000000E /* test_face.jpg in Resources */,
+				00000000000000016000000F /* test_face_expressive.jpg in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
 		};
-		/* End PBXResourcesBuildPhase section */
-		
-		/* Begin PBXSourcesBuildPhase section */
-		000000000000000122000000 /* Sources */ = {
-		isa = PBXSourcesBuildPhase;
-		files = (
-		0000000000000001500000A1 /* WarpScreenUITests.swift in Sources */,
-		0000000000000001500000A2 /* Face3DViewerUITests.swift in Sources */,
-		0000000000000001500000A4 /* UITestActivityHelper.swift in Sources */,
-		0000000000000001500000A6 /* ContentViewUITests.swift in Sources */,
-		000000000000000170000009 /* AccessibilityIdentifiers.swift in Sources */,
-		);
+		000000000000000142000000 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0000000000000001500000B1 /* test_face.jpg in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
 		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
 		000000000000000120000000 /* Sources */ = {
-		isa = PBXSourcesBuildPhase;
-		files = (
-		000000000000000150000000 /* FaceAlterAppApp.swift in Sources */,
-		000000000000000150000001 /* ContentView.swift in Sources */,
-		000000000000000150000002 /* CameraModel.swift in Sources */,
-		000000000000000150000003 /* FaceLandmarkDetector.swift in Sources */,
-		000000000000000150000004 /* WarpPipeline.swift in Sources */,
-		000000000000000150000005 /* ReferencePhotoStore.swift in Sources */,
-		000000000000000150000006 /* TPSWarp.swift in Sources */,
-		000000000000000150000007 /* WarpScreen.swift in Sources */,
-		000000000000000150000008 /* FilterPipeline.swift in Sources */,
-		000000000000000150000009 /* FaceWarpCompositor.swift in Sources */,
-		000000000000000150000010 /* CameraView.swift in Sources */,
-		000000000000000150000011 /* LandmarkOverlay.swift in Sources */,
-		000000000000000150000020 /* Face3DViewerScreen.swift in Sources */,
-		000000000000000150000013 /* FaceBlendRenderer.swift in Sources */,
-		000000000000000150000014 /* VideoRecorder.swift in Sources */,
-		000000000000000150000015 /* SendableFaceObservation.swift in Sources */,
-		000000000000000150000016 /* HeadPoseEstimator.swift in Sources */,
-		000000000000000150000017 /* PoseTransformer.swift in Sources */,
-		000000000000000150000019 /* Face3DModel.swift in Sources */,
-		00000000000000015000001A /* Face3DFitter.swift in Sources */,
-		00000000000000015000001B /* PerspectiveMeshRenderer.swift in Sources */,
-		00000000000000015000001C /* FaceRelighting.swift in Sources */,
-		00000000000000015000001D /* RAW9Processor.swift in Sources */,
-		00000000000000015000001E /* FaceTrackingSession.swift in Sources */,
-		00000000000000015000001F /* RealityKitOverlay.swift in Sources */,
-		000000000000000170000001 /* AccessibilityIdentifiers.swift in Sources */,
-		000000000000000170000002 /* WarpExecutionTelemetry.swift in Sources */,
-		000000000000000170000003 /* FacePreset.swift in Sources */,
-		000000000000000170000004 /* PresetStore.swift in Sources */,
-		000000000000000170000005 /* PresetMorphEngine.swift in Sources */,
-		000000000000000170000006 /* ARFeatureRenderer.swift in Sources */,
-		000000000000000170000007 /* BeforeAfterSplitView.swift in Sources */,
-		000000000000000170000008 /* PresetCarouselView.swift in Sources */,
-		);
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				000000000000000150000000 /* FaceAlterAppApp.swift in Sources */,
+				000000000000000150000001 /* ContentView.swift in Sources */,
+				000000000000000150000002 /* CameraModel.swift in Sources */,
+				000000000000000150000003 /* FaceLandmarkDetector.swift in Sources */,
+				000000000000000150000004 /* WarpPipeline.swift in Sources */,
+				000000000000000150000005 /* ReferencePhotoStore.swift in Sources */,
+				000000000000000150000006 /* TPSWarp.swift in Sources */,
+				000000000000000150000007 /* WarpScreen.swift in Sources */,
+				000000000000000150000008 /* FilterPipeline.swift in Sources */,
+				000000000000000150000009 /* FaceWarpCompositor.swift in Sources */,
+				000000000000000150000010 /* CameraView.swift in Sources */,
+				000000000000000150000011 /* LandmarkOverlay.swift in Sources */,
+				000000000000000150000020 /* Face3DViewerScreen.swift in Sources */,
+				000000000000000150000013 /* FaceBlendRenderer.swift in Sources */,
+				000000000000000150000014 /* VideoRecorder.swift in Sources */,
+				000000000000000150000015 /* SendableFaceObservation.swift in Sources */,
+				000000000000000150000016 /* HeadPoseEstimator.swift in Sources */,
+				000000000000000150000017 /* PoseTransformer.swift in Sources */,
+				000000000000000150000019 /* Face3DModel.swift in Sources */,
+				00000000000000015000001A /* Face3DFitter.swift in Sources */,
+				00000000000000015000001B /* PerspectiveMeshRenderer.swift in Sources */,
+				00000000000000015000001C /* FaceRelighting.swift in Sources */,
+				00000000000000015000001D /* RAW9Processor.swift in Sources */,
+				00000000000000015000001E /* FaceTrackingSession.swift in Sources */,
+				00000000000000015000001F /* RealityKitOverlay.swift in Sources */,
+				000000000000000170000001 /* AccessibilityIdentifiers.swift in Sources */,
+				000000000000000170000002 /* WarpExecutionTelemetry.swift in Sources */,
+				000000000000000170000003 /* FacePreset.swift in Sources */,
+				000000000000000170000004 /* PresetStore.swift in Sources */,
+				000000000000000170000005 /* PresetMorphEngine.swift in Sources */,
+				000000000000000170000006 /* ARFeatureRenderer.swift in Sources */,
+				000000000000000170000007 /* BeforeAfterSplitView.swift in Sources */,
+				000000000000000170000008 /* PresetCarouselView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
 		};
 		000000000000000121000000 /* Sources */ = {
-		isa = PBXSourcesBuildPhase;
-		files = (
-		000000000000000160000008 /* TPSWarpTests.swift in Sources */,
-		000000000000000160000009 /* TestFactory.swift in Sources */,
-		000000000000000160000006 /* FilterPipelineTests.swift in Sources */,
-		00000000000000016000000A /* VideoRecorderTests.swift in Sources */,
-		000000000000000160000015 /* RAW9ProcessorTests.swift in Sources */,
-		000000000000000160000017 /* RealityKitOverlayTests.swift in Sources */,
-		000000000000000160000016 /* FaceTrackingSessionTests.swift in Sources */,
-		000000000000000160000007 /* ReferencePhotoStoreTests.swift in Sources */,
-		000000000000000160000003 /* FaceBlendRendererTests.swift in Sources */,
-		00000000000000016000000C /* WarpPipelineTests.swift in Sources */,
-		000000000000000160000004 /* FaceLandmarkDetectorTests.swift in Sources */,
-		000000000000000160000002 /* CameraModelTests.swift in Sources */,
-		00000000000000016000001C /* CameraAuthorizationTests.swift in Sources */,
-		000000000000000160000005 /* FaceWarpCompositorTests.swift in Sources */,
-		000000000000000160000001 /* AppLoggerTests.swift in Sources */,
-		00000000000000016000000B /* ViewComponentTests.swift in Sources */,
-		00000000000000016000000D /* ScreenRenderTests.swift in Sources */,
-		000000000000000160000010 /* EndToEndRenderTests.swift in Sources */,
-		000000000000000160000011 /* OrientationTests.swift in Sources */,
-		000000000000000160000012 /* EmpiricalOrientationTests.swift in Sources */,
-		000000000000000150000018 /* HeadPoseEstimatorTests.swift in Sources */,
-		000000000000000160000013 /* Perspective3DTests.swift in Sources */,
-		000000000000000160000014 /* PerspectiveEvidenceTests.swift in Sources */,
-		000000000000000160000018 /* Face3DViewerScreenTests.swift in Sources */,
-		00000000000000016000001A /* WarpScreenComponentTests.swift in Sources */,
-		00000000000000017000000A /* FacePresetTests.swift in Sources */,
-		);
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				000000000000000160000008 /* TPSWarpTests.swift in Sources */,
+				000000000000000160000009 /* TestFactory.swift in Sources */,
+				000000000000000160000006 /* FilterPipelineTests.swift in Sources */,
+				00000000000000016000000A /* VideoRecorderTests.swift in Sources */,
+				000000000000000160000015 /* RAW9ProcessorTests.swift in Sources */,
+				000000000000000160000017 /* RealityKitOverlayTests.swift in Sources */,
+				000000000000000160000016 /* FaceTrackingSessionTests.swift in Sources */,
+				000000000000000160000007 /* ReferencePhotoStoreTests.swift in Sources */,
+				000000000000000160000003 /* FaceBlendRendererTests.swift in Sources */,
+				00000000000000016000000C /* WarpPipelineTests.swift in Sources */,
+				000000000000000160000004 /* FaceLandmarkDetectorTests.swift in Sources */,
+				000000000000000160000002 /* CameraModelTests.swift in Sources */,
+				00000000000000016000001C /* CameraAuthorizationTests.swift in Sources */,
+				000000000000000160000005 /* FaceWarpCompositorTests.swift in Sources */,
+				000000000000000160000001 /* AppLoggerTests.swift in Sources */,
+				00000000000000016000000B /* ViewComponentTests.swift in Sources */,
+				00000000000000016000000D /* ScreenRenderTests.swift in Sources */,
+				000000000000000160000010 /* EndToEndRenderTests.swift in Sources */,
+				000000000000000160000011 /* OrientationTests.swift in Sources */,
+				000000000000000160000012 /* EmpiricalOrientationTests.swift in Sources */,
+				000000000000000150000018 /* HeadPoseEstimatorTests.swift in Sources */,
+				000000000000000160000013 /* Perspective3DTests.swift in Sources */,
+				000000000000000160000014 /* PerspectiveEvidenceTests.swift in Sources */,
+				000000000000000160000018 /* Face3DViewerScreenTests.swift in Sources */,
+				00000000000000016000001A /* WarpScreenComponentTests.swift in Sources */,
+				00000000000000017000000A /* FacePresetTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
 		};
-		/* End PBXSourcesBuildPhase section */
-		
-		/* Begin XCBuildConfiguration section */
-		000000000000000017000000 /* Debug configuration for PBXNativeTarget "FaceAlterAppUITests" */ = {
-		isa = XCBuildConfiguration;
-		buildSettings = {
-		ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
-		CODE_SIGN_STYLE = Automatic;
-		DEVELOPMENT_TEAM = "";
-		GENERATE_INFOPLIST_FILE = YES;
-		MACOSX_DEPLOYMENT_TARGET = 27.0;
-		PRODUCT_BUNDLE_IDENTIFIER = com.danielstevens.FaceAlterAppUITests;
-		PRODUCT_NAME = "$(TARGET_NAME)";
-		SWIFT_VERSION = 6.4;
-		SWIFT_STRICT_CONCURRENCY = complete;
-		TEST_TARGET_NAME = FaceAlterApp;
-		SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
-		SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+		000000000000000122000000 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0000000000000001500000A1 /* WarpScreenUITests.swift in Sources */,
+				0000000000000001500000A2 /* Face3DViewerUITests.swift in Sources */,
+				0000000000000001500000A4 /* UITestActivityHelper.swift in Sources */,
+				0000000000000001500000A6 /* ContentViewUITests.swift in Sources */,
+				000000000000000170000009 /* AccessibilityIdentifiers.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
 		};
-		name = Debug;
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		000000000000000170000000 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 000000000000000100000000 /* FaceAlterApp */;
+			targetProxy = 000000000000000171000000 /* PBXContainerItemProxy */;
 		};
-		000000000000000018000000 /* Release configuration for PBXNativeTarget "FaceAlterAppUITests" */ = {
-		isa = XCBuildConfiguration;
-		buildSettings = {
-		ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
-		CODE_SIGN_STYLE = Automatic;
-		DEVELOPMENT_TEAM = "";
-		GENERATE_INFOPLIST_FILE = YES;
-		MACOSX_DEPLOYMENT_TARGET = 27.0;
-		PRODUCT_BUNDLE_IDENTIFIER = com.danielstevens.FaceAlterAppUITests;
-		PRODUCT_NAME = "$(TARGET_NAME)";
-		SWIFT_VERSION = 6.4;
-		SWIFT_STRICT_CONCURRENCY = complete;
-		TEST_TARGET_NAME = FaceAlterApp;
+		000000000000000172000000 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 000000000000000100000000 /* FaceAlterApp */;
+			targetProxy = 000000000000000173000000 /* PBXContainerItemProxy */;
 		};
-		name = Release;
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		000000000000000011000000 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				MACOSX_DEPLOYMENT_TARGET = 27.0;
+				MARKETING_VERSION = 1.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
 		};
-		000000000000000011000000 /* Debug configuration for PBXProject "FaceAlterApp" */ = {
-		isa = XCBuildConfiguration;
-		buildSettings = {
-		ALWAYS_SEARCH_USER_PATHS = NO;
-		ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
-		CLANG_ANALYZER_NONNULL = YES;
-		CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
-		CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
-		CLANG_ENABLE_MODULES = YES;
-		CLANG_ENABLE_OBJC_ARC = YES;
-		CLANG_ENABLE_OBJC_WEAK = YES;
-		CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
-		CLANG_WARN_BOOL_CONVERSION = YES;
-		CLANG_WARN_COMMA = YES;
-		CLANG_WARN_CONSTANT_CONVERSION = YES;
-		CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
-		CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
-		CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
-		CLANG_WARN_EMPTY_BODY = YES;
-		CLANG_WARN_ENUM_CONVERSION = YES;
-		CLANG_WARN_INFINITE_RECURSION = YES;
-		CLANG_WARN_INT_CONVERSION = YES;
-		CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
-		CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
-		CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
-		CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
-		CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
-		CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
-		CLANG_WARN_STRICT_PROTOTYPES = YES;
-		CLANG_WARN_SUSPICIOUS_MOVE = YES;
-		CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
-		CLANG_WARN_UNREACHABLE_CODE = YES;
-		CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
-		COPY_PHASE_STRIP = NO;
-		DEBUG_INFORMATION_FORMAT = dwarf;
-		ENABLE_STRICT_OBJC_MSGSEND = YES;
-		ENABLE_TESTABILITY = YES;
-		ENABLE_USER_SCRIPT_SANDBOXING = YES;
-		GCC_C_LANGUAGE_STANDARD = gnu17;
-		GCC_DYNAMIC_NO_PIC = NO;
-		GCC_NO_COMMON_BLOCKS = YES;
-		GCC_OPTIMIZATION_LEVEL = 0;
-		GCC_PREPROCESSOR_DEFINITIONS = (
-		"DEBUG=1",
-		"$(inherited)",
-		);
-		GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
-		GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
-		MACOSX_DEPLOYMENT_TARGET = 27.0;
-		ONLY_ACTIVE_ARCH = YES;
-		SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
-		SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+		000000000000000012000000 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = s;
+				GCC_PREPROCESSOR_DEFINITIONS = "$(inherited)";
+				MACOSX_DEPLOYMENT_TARGET = 27.0;
+				MARKETING_VERSION = 1.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-Osize";
+			};
+			name = Release;
 		};
-		name = Debug;
+		000000000000000013000000 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = "";
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = "";
+				AUTOMATION_APPLE_EVENTS = NO;
+				CODE_SIGN_ENTITLEMENTS = FaceAlterApp/Entitlements.plist;
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				DEVELOPMENT_TEAM = 3N5528D82R;
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_RESOURCE_ACCESS_AUDIO_INPUT = YES;
+				ENABLE_RESOURCE_ACCESS_CALENDARS = NO;
+				ENABLE_RESOURCE_ACCESS_CAMERA = NO;
+				ENABLE_RESOURCE_ACCESS_CONTACTS = NO;
+				ENABLE_RESOURCE_ACCESS_LOCATION = NO;
+				ENABLE_RESOURCE_ACCESS_PHOTO_LIBRARY = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = FaceAlterApp/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.danielstevens.FaceAlterApp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				RUNTIME_EXCEPTION_ALLOW_DYLD_ENVIRONMENT_VARIABLES = NO;
+				RUNTIME_EXCEPTION_ALLOW_JIT = NO;
+				RUNTIME_EXCEPTION_ALLOW_UNSIGNED_EXECUTABLE_MEMORY = NO;
+				RUNTIME_EXCEPTION_DEBUGGING_TOOL = NO;
+				RUNTIME_EXCEPTION_DISABLE_EXECUTABLE_PAGE_PROTECTION = NO;
+				RUNTIME_EXCEPTION_DISABLE_LIBRARY_VALIDATION = NO;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.4;
+			};
+			name = Debug;
 		};
-		000000000000000012000000 /* Release configuration for PBXProject "FaceAlterApp" */ = {
-		isa = XCBuildConfiguration;
-		buildSettings = {
-		ALWAYS_SEARCH_USER_PATHS = NO;
-		CLANG_ANALYZER_NONNULL = YES;
-		CLANG_ENABLE_MODULES = YES;
-		CLANG_ENABLE_OBJC_ARC = YES;
-		CLANG_ENABLE_OBJC_WEAK = YES;
-		DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-		GCC_C_LANGUAGE_STANDARD = gnu17;
-		GCC_DYNAMIC_NO_PIC = NO;
-		GCC_NO_COMMON_BLOCKS = YES;
-		GCC_OPTIMIZATION_LEVEL = s;
-		GCC_PREPROCESSOR_DEFINITIONS = (
-		"$(inherited)",
-		);
-		MACOSX_DEPLOYMENT_TARGET = 27.0;
-		ONLY_ACTIVE_ARCH = YES;
-		SWIFT_OPTIMIZATION_LEVEL = "-Osize";
+		000000000000000014000000 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = "";
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = "";
+				AUTOMATION_APPLE_EVENTS = NO;
+				CODE_SIGN_ENTITLEMENTS = FaceAlterApp/Entitlements.plist;
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				DEVELOPMENT_TEAM = 3N5528D82R;
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_RESOURCE_ACCESS_AUDIO_INPUT = YES;
+				ENABLE_RESOURCE_ACCESS_CALENDARS = NO;
+				ENABLE_RESOURCE_ACCESS_CAMERA = NO;
+				ENABLE_RESOURCE_ACCESS_CONTACTS = NO;
+				ENABLE_RESOURCE_ACCESS_LOCATION = NO;
+				ENABLE_RESOURCE_ACCESS_PHOTO_LIBRARY = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = FaceAlterApp/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.danielstevens.FaceAlterApp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				RUNTIME_EXCEPTION_ALLOW_DYLD_ENVIRONMENT_VARIABLES = NO;
+				RUNTIME_EXCEPTION_ALLOW_JIT = NO;
+				RUNTIME_EXCEPTION_ALLOW_UNSIGNED_EXECUTABLE_MEMORY = NO;
+				RUNTIME_EXCEPTION_DEBUGGING_TOOL = NO;
+				RUNTIME_EXCEPTION_DISABLE_EXECUTABLE_PAGE_PROTECTION = NO;
+				RUNTIME_EXCEPTION_DISABLE_LIBRARY_VALIDATION = NO;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.4;
+			};
+			name = Release;
 		};
-		name = Release;
+		000000000000000015000000 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 27.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.danielstevens.FaceAlterAppTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.4;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/FaceAlterApp.app/Contents/MacOS/FaceAlterApp";
+			};
+			name = Debug;
 		};
-		000000000000000013000000 /* Debug configuration for PBXNativeTarget "FaceAlterApp" */ = {
-		isa = XCBuildConfiguration;
-		buildSettings = {
-		ASSETCATALOG_COMPILER_APPICON_NAME = "";
-		ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = "";
-		CODE_SIGN_ENTITLEMENTS = FaceAlterApp/Entitlements.plist;
-		CODE_SIGN_STYLE = Automatic;
-		COMBINE_HIDPI_IMAGES = YES;
-		DEVELOPMENT_TEAM = "";
-		ENABLE_APP_SANDBOX = NO;
-		ENABLE_HARDENED_RUNTIME = YES;
-		GENERATE_INFOPLIST_FILE = NO;
-		INFOPLIST_FILE = FaceAlterApp/Info.plist;
-		LD_RUNPATH_SEARCH_PATHS = (
-		"$(inherited)",
-		"@executable_path/../Frameworks",
-		);
-		PRODUCT_NAME = "$(TARGET_NAME)";
-		PRODUCT_BUNDLE_IDENTIFIER = com.danielstevens.FaceAlterApp;
-		SWIFT_VERSION = 6.4;
-		SWIFT_STRICT_CONCURRENCY = complete;
+		000000000000000016000000 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 27.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.danielstevens.FaceAlterAppTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.4;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/FaceAlterApp.app/Contents/MacOS/FaceAlterApp";
+			};
+			name = Release;
 		};
-		name = Debug;
+		000000000000000017000000 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 27.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.danielstevens.FaceAlterAppUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.4;
+				TEST_TARGET_NAME = FaceAlterApp;
+			};
+			name = Debug;
 		};
-		000000000000000014000000 /* Release configuration for PBXNativeTarget "FaceAlterApp" */ = {
-		isa = XCBuildConfiguration;
-		buildSettings = {
-		ASSETCATALOG_COMPILER_APPICON_NAME = "";
-		ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = "";
-		CODE_SIGN_ENTITLEMENTS = FaceAlterApp/Entitlements.plist;
-		CODE_SIGN_STYLE = Automatic;
-		COMBINE_HIDPI_IMAGES = YES;
-		DEVELOPMENT_TEAM = "";
-		ENABLE_APP_SANDBOX = NO;
-		ENABLE_HARDENED_RUNTIME = YES;
-		GENERATE_INFOPLIST_FILE = NO;
-		INFOPLIST_FILE = FaceAlterApp/Info.plist;
-		LD_RUNPATH_SEARCH_PATHS = (
-		"$(inherited)",
-		"@executable_path/../Frameworks",
-		);
-		PRODUCT_NAME = "$(TARGET_NAME)";
-		PRODUCT_BUNDLE_IDENTIFIER = com.danielstevens.FaceAlterApp;
-		SWIFT_VERSION = 6.4;
-		SWIFT_STRICT_CONCURRENCY = complete;
+		000000000000000018000000 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 27.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.danielstevens.FaceAlterAppUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.4;
+				TEST_TARGET_NAME = FaceAlterApp;
+			};
+			name = Release;
 		};
-		name = Release;
-		};
-		000000000000000015000000 /* Debug configuration for PBXNativeTarget "FaceAlterAppTests" */ = {
-		isa = XCBuildConfiguration;
-		buildSettings = {
-		ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
-		BUNDLE_LOADER = "$(TEST_HOST)";
-		CODE_SIGN_STYLE = Automatic;
-		DEVELOPMENT_TEAM = "";
-		GENERATE_INFOPLIST_FILE = YES;
-		MACOSX_DEPLOYMENT_TARGET = 27.0;
-		PRODUCT_BUNDLE_IDENTIFIER = com.danielstevens.FaceAlterAppTests;
-		PRODUCT_NAME = "$(TARGET_NAME)";
-		SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
-		SWIFT_OPTIMIZATION_LEVEL = "-Onone";
-		SWIFT_VERSION = 6.4;
-		SWIFT_STRICT_CONCURRENCY = complete;
-		TEST_HOST = "$(BUILT_PRODUCTS_DIR)/FaceAlterApp.app/Contents/MacOS/FaceAlterApp";
-		};
-		name = Debug;
-		};
-		000000000000000016000000 /* Release configuration for PBXNativeTarget "FaceAlterAppTests" */ = {
-		isa = XCBuildConfiguration;
-		buildSettings = {
-		ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
-		BUNDLE_LOADER = "$(TEST_HOST)";
-		CODE_SIGN_STYLE = Automatic;
-		DEVELOPMENT_TEAM = "";
-		GENERATE_INFOPLIST_FILE = YES;
-		MACOSX_DEPLOYMENT_TARGET = 27.0;
-		PRODUCT_BUNDLE_IDENTIFIER = com.danielstevens.FaceAlterAppTests;
-		PRODUCT_NAME = "$(TARGET_NAME)";
-		SWIFT_VERSION = 6.4;
-		SWIFT_STRICT_CONCURRENCY = complete;
-		TEST_HOST = "$(BUILT_PRODUCTS_DIR)/FaceAlterApp.app/Contents/MacOS/FaceAlterApp";
-		};
-		name = Release;
-		};
-		/* End XCBuildConfiguration section */
-		
-		/* Begin XCConfigurationList section */
-		000000000000000112000000 /* Build configuration list for PBXNativeTarget "FaceAlterAppUITests" */ = {
-		isa = XCConfigurationList;
-		buildConfigurations = (
-		000000000000000017000000 /* Debug */,
-		000000000000000018000000 /* Release */,
-		);
-		defaultConfigurationIsVisible = 0;
-		defaultConfigurationName = Release;
-		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
 		000000000000000010000000 /* Build configuration list for PBXProject "FaceAlterApp" */ = {
-		isa = XCConfigurationList;
-		buildConfigurations = (
-		000000000000000011000000 /* Debug */,
-		000000000000000012000000 /* Release */,
-		);
-		defaultConfigurationIsVisible = 0;
-		defaultConfigurationName = Release;
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				000000000000000011000000 /* Debug */,
+				000000000000000012000000 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
 		};
 		000000000000000110000000 /* Build configuration list for PBXNativeTarget "FaceAlterApp" */ = {
-		isa = XCConfigurationList;
-		buildConfigurations = (
-		000000000000000013000000 /* Debug */,
-		000000000000000014000000 /* Release */,
-		);
-		defaultConfigurationIsVisible = 0;
-		defaultConfigurationName = Debug;
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				000000000000000013000000 /* Debug */,
+				000000000000000014000000 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
 		};
 		000000000000000111000000 /* Build configuration list for PBXNativeTarget "FaceAlterAppTests" */ = {
-		isa = XCConfigurationList;
-		buildConfigurations = (
-		000000000000000015000000 /* Debug */,
-		000000000000000016000000 /* Release */,
-		);
-		defaultConfigurationIsVisible = 0;
-		defaultConfigurationName = Debug;
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				000000000000000015000000 /* Debug */,
+				000000000000000016000000 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
 		};
-		/* End XCConfigurationList section */
+		000000000000000112000000 /* Build configuration list for PBXNativeTarget "FaceAlterAppUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				000000000000000017000000 /* Debug */,
+				000000000000000018000000 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
 		};
-		rootObject = 000000000000000000000000 /* Project object */;
-		}
-		
+/* End XCConfigurationList section */
+	};
+	rootObject = 000000000000000000000000 /* Project object */;
+}
