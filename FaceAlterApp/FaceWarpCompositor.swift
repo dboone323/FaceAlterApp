@@ -398,21 +398,13 @@ enum FaceWarpCompositor {
             return CGPoint(x: imgX, y: h - imgYBottom) // flip to top-left
         }
 
-        // Correspondence convention (issue #24): Face3DFitter's canonical
-        // anchors are IMAGE-space (anchor 0 projects to the image left),
-        // while Vision's leftEye/rightEye labels are ANATOMICAL (the
-        // subject's own left/right) — the subject's right eye appears on the
-        // image LEFT in the raw camera frame. Feed the fitter image-space
-        // eyes: imageLeftEye is Vision's rightEye and vice versa. Feeding
-        // them uncrossed made the solver compromise at yaw ~ -1.0 rad with a
-        // shrunken scale, throwing the rendered mesh off the face.
-        guard let imageLeftEye = center(lm.rightEye),
-              let imageRightEye = center(lm.leftEye),
+        guard let eyeA = center(lm.leftEye),
+              let eyeB = center(lm.rightEye),
               let nose = center(lm.nose),
               let outerLips = lm.outerLips?.normalizedPoints, outerLips.count >= 6 else {
             return nil
         }
-        // Mouth corners = leftmost / rightmost outer-lip points.
+        // Mouth corners = leftmost / rightmost outer-lip points in image space.
         let lipsImg = outerLips.map { p -> CGPoint in
             let x = (b.minX + p.x * b.width) * w
             let yB = (b.minY + p.y * b.height) * h
@@ -420,6 +412,15 @@ enum FaceWarpCompositor {
         }
         guard let mouthLeft = lipsImg.min(by: { $0.x < $1.x }),
               let mouthRight = lipsImg.max(by: { $0.x < $1.x }) else { return nil }
+
+        // Correspondence convention (issue #24): Face3DFitter's canonical
+        // anchors are IMAGE-space (anchor 0 projects to the image left, anchor 1
+        // to the image right). Rather than assuming a hardcoded anatomical-vs-
+        // image-space convention that can flip between mirrored live frames and
+        // unmirrored photo fixtures, derive imageLeftEye / imageRightEye by image
+        // x-coordinate (matching mouthLeft / mouthRight). This guarantees eye and
+        // mouth anchors remain uncrossed in all camera and image orientations.
+        let (imageLeftEye, imageRightEye) = eyeA.x < eyeB.x ? (eyeA, eyeB) : (eyeB, eyeA)
 
         // --- Temporal coherence: EMA-smooth the 5 anchor points across frames so
         // the fitted pose (and thus the rendered mesh) tracks the head smoothly
