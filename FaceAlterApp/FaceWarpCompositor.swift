@@ -363,14 +363,6 @@ enum FaceWarpCompositor {
                 + " path=\(perspectiveProducedOverlay ? "perspective" : "tps-fallback")"
                 + " pose=\(lastPoseDescription)"
             AppLogger.warping.notice("\(telemetryLine, privacy: .public)")
-            // Issue #24 diagnosis: also drop the line into a file that can be
-            // read directly — unified-log captures proved unreliable for this
-            // (debug-level redaction, unbounded stream files). App Sandbox is
-            // off for these builds, so the direct write succeeds. Diagnostic
-            // scaffolding: remove together with the #24 fix.
-            try? telemetryLine.write(
-                toFile: "/Users/danielstevens/monarch-runs/facealterapp/issue24-telemetry-live.txt",
-                atomically: true, encoding: .utf8)
         }
 
         return (filtered, telemetry)

@@ -82,6 +82,40 @@ final class Perspective3DTests: XCTestCase {
         XCTAssertNil(Face3DFitter.fit(observed: [CGPoint(x: 1, y: 1)], size: size))
     }
 
+    func testFrontalImageSpaceAnchorsSolveSmallYawAndFailOnSwappedEyes() {
+        // Issue #24: Face3DFitter anchors are IMAGE-space (anchor 0 is image-left,
+        // anchor 1 is image-right). When synthetic frontal image-space landmarks
+        // are fed in the fixed image-space order, the fitter must solve with |yaw| small.
+        // When fed in the pre-fix anatomical order (eyes swapped relative to image space,
+        // matching Vision's anatomical leftEye/rightEye fed uncrossed), the solver
+        // compromises at large yaw (|yaw| > 0.5 rad, observed ~1.04 rad live).
+        var frontal = Face3DModel.Pose()
+        frontal.scale = 1
+        let frontalProjected = Face3DFitter.anchors.map { Face3DModel.project($0, pose: frontal, size: size) }
+        let imageLeftEye = frontalProjected[0]
+        let imageRightEye = frontalProjected[1]
+        let nose = frontalProjected[2]
+        let mouthLeft = frontalProjected[3]
+        let mouthRight = frontalProjected[4]
+
+        // Fixed order: image-space correspondence (imageLeftEye, imageRightEye, nose, mouthLeft, mouthRight)
+        let fixedAnchors = [imageLeftEye, imageRightEye, nose, mouthLeft, mouthRight]
+        guard let fixedFit = Face3DFitter.fit(observed: fixedAnchors, size: size) else {
+            return XCTFail("fitter returned nil for fixed image-space anchors")
+        }
+        XCTAssertLessThan(abs(fixedFit.yaw), 0.05, "Fixed image-space order must solve with |yaw| near zero; got \(fixedFit.yaw)")
+
+        // Pre-fix order: anatomical eyes fed uncrossed (Vision's anatomical leftEye is
+        // on the image right, and anatomical rightEye is on the image left).
+        let preFixAnchors = [imageRightEye, imageLeftEye, nose, mouthLeft, mouthRight]
+        guard let preFixFit = Face3DFitter.fit(observed: preFixAnchors, size: size) else {
+            return XCTFail("fitter returned nil for pre-fix anchors")
+        }
+        // Pre-fix swapped eyes compromise the solver at large yaw (|yaw| > 0.5 rad),
+        // so an assertion requiring small yaw fails on pre-fix order and passes on fixed order.
+        XCTAssertGreaterThan(abs(preFixFit.yaw), 0.5, "Pre-fix swapped eye order must produce large yaw compromise; got \(preFixFit.yaw)")
+    }
+
     func testExpressionMouthOpenDropsChin() {
         // With mouthOpen=1 the lower-face morph must move the projected mesh's
         // bottom edge DOWN relative to neutral (canonical +y up -> larger pixel row).
