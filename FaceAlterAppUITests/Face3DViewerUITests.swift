@@ -75,7 +75,11 @@ final class Face3DViewerUITests: XCTestCase {
 
             let close = app.buttons["face3DViewerCloseButton"]
             XCTAssertTrue(close.waitForExistence(timeout: 10))
-            close.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
+            if close.isHittable {
+                close.click()
+            } else {
+                close.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
+            }
 
             let open3D = app.buttons["main3DModelButton"]
             XCTAssertTrue(open3D.waitForExistence(timeout: 10),

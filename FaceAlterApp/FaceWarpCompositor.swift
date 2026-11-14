@@ -26,10 +26,47 @@ enum FaceWarpCompositor {
 
     private static var smoothing = SmoothingState()
 
+    /// Quantized SH transfer parameters (bias to 1.0, gain to 0.01) used to key
+    /// the relit reference image cache. Sensor noise causes minute frame-to-frame
+    /// variations in estimated SH coefficients; quantizing stabilizes the key so
+    /// static scenes hit the cache continuously without visible color steps.
+    struct QuantizedTransfer: Equatable, Sendable {
+        let biasR: Int
+        let biasG: Int
+        let biasB: Int
+        let gainR: Int
+        let gainG: Int
+        let gainB: Int
+
+        init(transfer: (bias: (r: CGFloat, g: CGFloat, b: CGFloat),
+                        gain: (r: CGFloat, g: CGFloat, b: CGFloat))) {
+            self.biasR = Int(round(transfer.bias.r / 1.0))
+            self.biasG = Int(round(transfer.bias.g / 1.0))
+            self.biasB = Int(round(transfer.bias.b / 1.0))
+            self.gainR = Int(round(transfer.gain.r / 0.01))
+            self.gainG = Int(round(transfer.gain.g / 0.01))
+            self.gainB = Int(round(transfer.gain.b / 0.01))
+        }
+    }
+
+    /// Single-entry @MainActor cache for the SH-relit reference image.
+    /// Keyed by source reference CGImage identity and quantized SH transfer.
+    /// Cleared by `resetSmoothingState()`.
+    private struct RelitReferenceCache {
+        let reference: CGImage
+        let transfer: QuantizedTransfer
+        let relitImage: CGImage
+    }
+
+    private static var relitCache: RelitReferenceCache?
+    private static var lastTelemetryLogTime: Double = 0
+
     /// Clears all cross-frame smoothing state. Call between independent frame
     /// streams (and from test `setUp`) so no temporal state leaks across them.
     static func resetSmoothingState() {
         smoothing = SmoothingState()
+        relitCache = nil
+        lastTelemetryLogTime = 0
     }
     /// Full-frame face swap. The reference face is warped (TPS, reference
     /// landmarks -> live landmarks) at the LIVE frame resolution, then blended
@@ -84,16 +121,32 @@ enum FaceWarpCompositor {
         // frame and relight the reference texture to match BEFORE we build the
         // overlay, so the swapped face carries the room's lighting instead of
         // its own. Without this the result reads as a "sticker."
+        //
+        // Cache optimization (issue #20): cache the relit CGImage keyed by
+        // quantized SH transfer (bias to 1.0, gain to 0.01) and reference identity.
+        // This eliminates the per-frame full-res relight re-render and restores
+        // PerspectiveMeshRenderer's ReferenceTextureCache hit rate.
+        let relightStart = CACurrentMediaTime()
         var relitRef = referenceCG
         if let liveDown = FaceRelighting.downsampledRGBA(liveCG, maxDim: 48),
            let refDown = FaceRelighting.downsampledRGBA(referenceCG, maxDim: 48) {
             let liveSH = FaceRelighting.estimateSceneSH(from: liveDown.rgba, width: liveDown.w, height: liveDown.h)
             let refSH = FaceRelighting.estimateSceneSH(from: refDown.rgba, width: refDown.w, height: refDown.h)
             let transfer = FaceRelighting.relightFilter(source: refSH, scene: liveSH)
-            if let relit = relightCGImage(referenceCG, transfer: transfer) {
+            let qTransfer = QuantizedTransfer(transfer: transfer)
+
+            if let cached = relitCache,
+               cached.reference === referenceCG,
+               cached.transfer == qTransfer {
+                relitRef = cached.relitImage
+            } else if let relit = relightCGImage(referenceCG, transfer: transfer) {
                 relitRef = relit
+                relitCache = RelitReferenceCache(reference: referenceCG,
+                                                 transfer: qTransfer,
+                                                 relitImage: relit)
             }
         }
+        let relightDurationMs = (CACurrentMediaTime() - relightStart) * 1000.0
 
         // 3. Landmarks are full-image normalized (bottom-left) in both stores.
         // Use the temporally-smoothed live landmarks so the warp doesn't jitter
@@ -212,15 +265,16 @@ enum FaceWarpCompositor {
         // 7. Build the overlay.
         // For custom presets, bypass the rigid 3D perspective mesh so TPS warp
         // faithfully executes the preset's dramatic landmark morphs (e.g. alien eyes, V-chin).
+        let overlayStart = CACurrentMediaTime()
         var overlayImage: NSImage? = nil
         if activePreset == .none {
-            // Texture-cache key: the store's NSImage is stable across frames,
-            // but ONLY when the relit image is byte-identical to the reference
-            // (no relight transfer applied). A freshly relit CGImage each frame
-            // must not reuse another frame's bytes, so pass nil there and let
-            // the renderer fall back to CGImage identity (a per-frame miss,
-            // i.e. today's behavior — no regression, no stale bytes).
-            let textureKey: AnyObject? = (relitRef === referenceCG) ? referenceImage : nil
+            // Texture-cache key: pass the relitRef itself (or referenceImage when
+            // relitRef === referenceCG). Because relitRef is cached across frames
+            // for the same quantized transfer and reference, its object identity
+            // is stable and PerspectiveMeshRenderer's ReferenceTextureCache hits,
+            // avoiding both the per-frame CIContext relight and the per-frame
+            // reference texture re-decode!
+            let textureKey: AnyObject? = (relitRef === referenceCG) ? referenceImage : relitRef
             overlayImage = perspectiveOverlay(referenceCG: relitRef,
                                               observation: landmarkDetector.currentObservation,
                                               liveSize: liveSize,
@@ -262,6 +316,7 @@ enum FaceWarpCompositor {
         guard let warpedImage = overlayImage else {
             return (liveImage, WarpExecutionTelemetry(isAltered: false, controlPointCount: liveLandmarks.count, activePreset: activePreset.displayName, faceDetected: true))
         }
+        let overlayDurationMs = (CACurrentMediaTime() - overlayStart) * 1000.0
         // A frame composed successfully — clear any stale warp error.
         if landmarkDetector.warpError != nil { landmarkDetector.warpError = nil }
 
@@ -278,6 +333,7 @@ enum FaceWarpCompositor {
         }
 
         // 9. Blend the warped reference over the live frame through the mask.
+        let blendStart = CACurrentMediaTime()
         var adjustedSettings = settings
         adjustedSettings.strength *= fadeStrength
         // Feed the on-device person-segmentation silhouette into the blend so the
@@ -290,6 +346,7 @@ enum FaceWarpCompositor {
                                                      settings: adjustedSettings,
                                                      innerLips: mappedLips)
         var final = blended ?? liveImage
+        let blendDurationMs = (CACurrentMediaTime() - blendStart) * 1000.0
 
         // 10. Procedural AR accessories (Dog ears/snout/tongue, Cat ears/whiskers, Alien eyes)
         if activePreset != .none, let finalCG = final.cgImage(forProposedRect: nil, context: nil, hints: nil) {
@@ -318,8 +375,10 @@ enum FaceWarpCompositor {
         }
 
         // 11. Color grading (filter parameter or preset default)
+        let filterStart = CACurrentMediaTime()
         let effectiveFilter = (filter == .none && activePreset != .none) ? activePreset.defaultFilter : filter
         let filtered = FilterPipeline.apply(filter: effectiveFilter, to: final) ?? final
+        let filterDurationMs = (CACurrentMediaTime() - filterStart) * 1000.0
 
         let elapsed = (CACurrentMediaTime() - startTime) * 1000.0
         let telemetry = WarpExecutionTelemetry(
@@ -333,6 +392,18 @@ enum FaceWarpCompositor {
             mouthOpen: landmarkDetector.isMouthOpen,
             fps: elapsed > 0 ? min(60.0, 1000.0 / elapsed) : 0.0
         )
+
+        // Issue #20 measurement: emit the frame timing and stage breakdown
+        // to the unified log at 1 Hz for live verification.
+        let logNow = CACurrentMediaTime()
+        if logNow - lastTelemetryLogTime >= 1.0 {
+            lastTelemetryLogTime = logNow
+            let telemetryLine = String(
+                format: "warp telemetry: renderMs=%.1f fps=%.1f pts=%d (relight=%.1fms overlay=%.1fms blend=%.1fms filter=%.1fms)",
+                telemetry.renderDurationMs, telemetry.fps, telemetry.controlPointCount,
+                relightDurationMs, overlayDurationMs, blendDurationMs, filterDurationMs)
+            AppLogger.warping.notice("\(telemetryLine, privacy: .public)")
+        }
 
         return (filtered, telemetry)
     }

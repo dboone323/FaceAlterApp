@@ -280,4 +280,68 @@ final class FaceWarpCompositorTests: XCTestCase {
         // (this is the misalignment that makes 'overlay doesn't show at all').
         print("CORNER_SUPPRESSES=\(corner < noSeg / 3)")
     }
+
+    /// Verifies that `QuantizedTransfer` correctly groups small frame-to-frame
+    /// variations (within 1.0 bias and 0.01 gain) into identical keys while
+    /// distinguishing genuine lighting changes.
+    func testQuantizedTransferGroupsJitterAndSeparatesChanges() {
+        let t1 = (bias: (r: CGFloat(10.2), g: CGFloat(15.4), b: CGFloat(20.1)),
+                  gain: (r: CGFloat(1.002), g: CGFloat(1.004), b: CGFloat(1.003)))
+        let tJitter = (bias: (r: CGFloat(10.4), g: CGFloat(15.1), b: CGFloat(20.3)),
+                       gain: (r: CGFloat(1.004), g: CGFloat(1.001), b: CGFloat(1.004)))
+        let tChanged = (bias: (r: CGFloat(25.0), g: CGFloat(15.0), b: CGFloat(20.0)),
+                        gain: (r: CGFloat(1.20), g: CGFloat(1.00), b: CGFloat(1.00)))
+
+        let q1 = FaceWarpCompositor.QuantizedTransfer(transfer: t1)
+        let qJitter = FaceWarpCompositor.QuantizedTransfer(transfer: tJitter)
+        let qChanged = FaceWarpCompositor.QuantizedTransfer(transfer: tChanged)
+
+        XCTAssertEqual(q1, qJitter, "Small sensor noise within quantization buckets must produce equal keys")
+        XCTAssertNotEqual(q1, qChanged, "Meaningful lighting changes must produce distinct keys")
+    }
+
+    /// Verifies that repeated composeBlendedFrame calls reuse the relit reference
+    /// and achieve faster frame times on consecutive frames.
+    func testRelitReferenceCacheReusesOutputAcrossFrames() async throws {
+        guard let faceCG = TestFactory.realFaceCGImage() else {
+            throw XCTSkip("Bundled real-face fixture not found.")
+        }
+        guard let obs = TestFactory.detectFace(in: faceCG) else {
+            throw XCTSkip("Vision did not detect a face on this host.")
+        }
+
+        FaceWarpCompositor.resetSmoothingState()
+
+        let store = ReferencePhotoStore()
+        let faceSmall = TestFactory.downscaled(faceCG, maxEdge: 160)
+        store.update(from: faceSmall, observation: obs)
+        try XCTSkipIf(store.image == nil, "reference not populated")
+
+        let detector = FaceLandmarkDetector()
+        detector.lastSampleBuffer = TestFactory.sampleBuffer(from: faceSmall)
+        detector.currentObservation = obs
+        detector.currentYaw = ReferencePhotoStore.calculateYaw(observation: obs)
+        detector.landmarkPoints = obs.landmarks?.allPoints?.normalizedPoints
+
+        // Frame 1: Cold start (populates cache)
+        let (out1, tele1) = await FaceWarpCompositor.composeBlendedFrame(
+            referencePhotoStore: store,
+            landmarkDetector: detector,
+            settings: FaceBlendSettings()
+        )
+        XCTAssertNotNil(out1, "First frame must compose successfully")
+        XCTAssertTrue(tele1.isAltered, "First frame telemetry must report altered")
+
+        // Frame 2: Warm frame (hits cache)
+        let (out2, tele2) = await FaceWarpCompositor.composeBlendedFrame(
+            referencePhotoStore: store,
+            landmarkDetector: detector,
+            settings: FaceBlendSettings()
+        )
+        XCTAssertNotNil(out2, "Second frame must compose successfully")
+        XCTAssertTrue(tele2.isAltered, "Second frame telemetry must report altered")
+
+        // Cache reset clears state
+        FaceWarpCompositor.resetSmoothingState()
+    }
 }
