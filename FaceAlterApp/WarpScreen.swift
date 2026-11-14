@@ -21,6 +21,114 @@ struct VisualEffectView: NSViewRepresentable {
     func updateNSView(_ nsView: NSVisualEffectView, context: Context) {}
 }
 
+/// Pure math and state model for the Blend Settings panel dragging, clamping, and collapse toggle.
+/// Decoupled from UI views for full testability with real functional tests.
+public struct BlendPanelDragState: Equatable, Sendable {
+    public static let panelWidth: CGFloat = 260
+    public static let headerHeight: CGFloat = 44
+    public static let defaultExpandedHeight: CGFloat = 480
+    public static let defaultCollapsedHeight: CGFloat = 50
+    public static let defaultMargin: CGFloat = 12
+
+    /// Persisted offset committed after drag gestures complete.
+    public var committedOffset: CGSize
+
+    /// Whether the panel is collapsed to only its header bar.
+    public var isCollapsed: Bool
+
+    public init(committedOffset: CGSize = .zero, isCollapsed: Bool = false) {
+        self.committedOffset = committedOffset
+        self.isCollapsed = isCollapsed
+    }
+
+    /// Combines committed offset with active gesture translation.
+    public static func combinedOffset(committed: CGSize, translation: CGSize) -> CGSize {
+        CGSize(
+            width: committed.width + translation.width,
+            height: committed.height + translation.height
+        )
+    }
+
+    /// Height of the panel given its collapsed or expanded state.
+    public static func panelHeight(isCollapsed: Bool) -> CGFloat {
+        isCollapsed ? defaultCollapsedHeight : defaultExpandedHeight
+    }
+
+    /// Computes the valid clamped offset such that the panel header always
+    /// remains reachable within the container bounds (never dragged off-screen).
+    public static func clampedOffset(
+        committed: CGSize,
+        translation: CGSize,
+        containerSize: CGSize,
+        panelWidth: CGFloat = panelWidth,
+        panelHeight: CGFloat = defaultExpandedHeight,
+        headerHeight: CGFloat = headerHeight,
+        margin: CGFloat = defaultMargin
+    ) -> CGSize {
+        let raw = combinedOffset(committed: committed, translation: translation)
+        if raw == .zero {
+            return .zero
+        }
+
+        guard containerSize.width > 0, containerSize.height > 0 else {
+            return raw
+        }
+
+        // Horizontal clamping: keep the panel (and header) within [margin, containerWidth - margin]
+        let unoffsetMinX = (containerSize.width - panelWidth) / 2.0
+        let unoffsetMaxX = unoffsetMinX + panelWidth
+
+        let minDx = margin - unoffsetMinX
+        let maxDx = containerSize.width - margin - unoffsetMaxX
+
+        let clampedX: CGFloat
+        if minDx <= maxDx {
+            clampedX = min(max(raw.width, minDx), maxDx)
+        } else {
+            clampedX = (minDx + maxDx) / 2.0
+        }
+
+        // Vertical clamping:
+        // Un-offset, the panel is placed at the bottom with outer padding (~16pt).
+        let unoffsetBottom = max(0, containerSize.height - 16.0)
+        let unoffsetHeaderTop = max(0, unoffsetBottom - panelHeight)
+
+        // Upward drag limit: header top must not go above margin
+        let minDy = margin - unoffsetHeaderTop
+
+        // Downward drag limit: header must not go below containerHeight - margin
+        // (header top + headerHeight <= containerHeight - margin)
+        let maxDy = containerSize.height - margin - headerHeight - unoffsetHeaderTop
+
+        let clampedY: CGFloat
+        if minDy <= maxDy {
+            clampedY = min(max(raw.height, minDy), maxDy)
+        } else {
+            clampedY = (minDy + maxDy) / 2.0
+        }
+
+        return CGSize(width: clampedX, height: clampedY)
+    }
+
+    /// Mutates committed offset by applying and clamping the finished gesture translation.
+    public mutating func commitGesture(
+        translation: CGSize,
+        containerSize: CGSize,
+        panelHeight: CGFloat = defaultExpandedHeight,
+        margin: CGFloat = defaultMargin
+    ) {
+        committedOffset = Self.clampedOffset(
+            committed: committedOffset,
+            translation: translation,
+            containerSize: containerSize,
+            panelWidth: Self.panelWidth,
+            panelHeight: panelHeight,
+            headerHeight: Self.headerHeight,
+            margin: margin
+        )
+    }
+}
+
 struct WarpScreen: View {
     @ObservedObject var referencePhotoStore: ReferencePhotoStore
     @ObservedObject var landmarkDetector: FaceLandmarkDetector
@@ -36,15 +144,14 @@ struct WarpScreen: View {
     @State private var pendingUpdate = false
     @State private var showUploadError = false
     @State private var uploadError: (title: String, message: String)? = nil
-    /// Panel drag offset so the Blend Settings popup can be moved out of the way
-    /// of the live overlay (it otherwise sits over the face region).
-    @State private var panelOffset = CGSize.zero
-    /// Offset captured when a panel drag begins. DragGesture.translation is
-    /// relative to the drag START, so adding it to the running offset on every
-    /// onChanged event compounds and the panel runs away. Instead each event's
-    /// translation is added to this drag-start snapshot, which is persisted
-    /// when the drag ends.
-    @State private var panelDragStartOffset = CGSize.zero
+    /// Committed panel offset persisted after drag gestures end.
+    @State private var committedOffset = CGSize.zero
+    /// Transient drag gesture translation, reset automatically on gesture completion.
+    @GestureState private var dragTranslation = CGSize.zero
+    /// Collapse state: shrinks the panel to just its reachable header bar.
+    @State private var isPanelCollapsed = false
+    /// Dynamically measured container size used for drag clamping.
+    @State private var containerSize = CGSize(width: 800, height: 600)
     /// Throttle for the per-frame warp: the live camera fires landmark updates
     /// ~30x/sec; re-warping every one is what caused the laggy refresh. We cap
     /// the automatic re-warp to ~20fps and let manual control changes bypass it.
@@ -202,171 +309,212 @@ struct WarpScreen: View {
 
                 Spacer()
 
+                let panelHeight = BlendPanelDragState.panelHeight(isCollapsed: isPanelCollapsed)
+                let effectiveOffset = BlendPanelDragState.clampedOffset(
+                    committed: committedOffset,
+                    translation: dragTranslation,
+                    containerSize: containerSize,
+                    panelHeight: panelHeight
+                )
+
                 VStack(spacing: 12) {
-                    // Drag handle: lets the user move the whole panel so it
-                    // stops blocking the live overlay / face region.
+                    // Header bar: drag handle, title, and collapse toggle
                     HStack {
                         Image(systemName: "line.horizontal.3")
                             .foregroundColor(.secondary)
                         Text("Blend Settings")
                             .font(.headline)
                         Spacer()
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                isPanelCollapsed.toggle()
+                            }
+                        } label: {
+                            Image(systemName: isPanelCollapsed ? "chevron.down" : "chevron.up")
+                                .foregroundColor(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(isPanelCollapsed ? "Expand Blend Settings" : "Collapse Blend Settings")
+                        .accessibilityHint("Toggle Blend Settings panel between collapsed header and full controls")
+                        .accessibilityIdentifier(UIElementID.Warp.collapseButton)
                     }
                     .padding(.top, 4)
                     .contentShape(Rectangle())
                     .accessibilityLabel("Blend Settings Panel")
                     .accessibilityHint("Drag to move this panel out of the way")
                     .accessibilityIdentifier(UIElementID.Warp.blendSettingsPanel)
-                    .gesture(DragGesture()
-                        .onChanged { value in
-                            panelOffset = CGSize(width: panelDragStartOffset.width + value.translation.width,
-                                                 height: panelDragStartOffset.height + value.translation.height)
-                        }
-                        .onEnded { _ in
-                            panelDragStartOffset = panelOffset
-                        }
+                    .gesture(
+                        DragGesture()
+                            .updating($dragTranslation) { value, state, _ in
+                                state = value.translation
+                            }
+                            .onEnded { value in
+                                committedOffset = BlendPanelDragState.clampedOffset(
+                                    committed: committedOffset,
+                                    translation: value.translation,
+                                    containerSize: containerSize,
+                                    panelHeight: panelHeight
+                                )
+                            }
                     )
 
-                    // Presets Shelf
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Presets")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                        PresetCarouselView(selectedPreset: $selectedPreset)
-                            .accessibilityIdentifier(UIElementID.Warp.presetStrip)
-                    }
-
-                    Picker("Filter", selection: $selectedFilter) {
-                        ForEach(FilterType.allCases) { filter in
-                            Text(filter.displayName).tag(filter)
+                    if !isPanelCollapsed {
+                        // Presets Shelf
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Presets")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                            PresetCarouselView(selectedPreset: $selectedPreset)
+                                .accessibilityIdentifier(UIElementID.Warp.presetStrip)
                         }
-                    }
-                    .pickerStyle(.segmented)
-                    .accessibilityLabel("Filter Selection")
-                    .accessibilityHint("Choose the image filter to apply")
-                    .accessibilityIdentifier(UIElementID.Warp.filterPicker)
 
-                    Picker("Blend Mode", selection: $settings.mode) {
-                        ForEach(FaceBlendMode.allCases) { mode in
-                            Text(mode.rawValue).tag(mode)
+                        Picker("Filter", selection: $selectedFilter) {
+                            ForEach(FilterType.allCases) { filter in
+                                Text(filter.displayName).tag(filter)
+                            }
                         }
-                    }
-                    .accessibilityLabel("Blend Mode Selection")
-                    .accessibilityHint("Choose how to blend the warped face with the background")
-                    .accessibilityIdentifier(UIElementID.Warp.blendModePicker)
+                        .pickerStyle(.segmented)
+                        .accessibilityLabel("Filter Selection")
+                        .accessibilityHint("Choose the image filter to apply")
+                        .accessibilityIdentifier(UIElementID.Warp.filterPicker)
 
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text("Strength")
-                            Spacer()
-                            Text(String(format: "%.2f", settings.strength))
+                        Picker("Blend Mode", selection: $settings.mode) {
+                            ForEach(FaceBlendMode.allCases) { mode in
+                                Text(mode.rawValue).tag(mode)
+                            }
                         }
-                        Slider(value: $settings.strength, in: 0.0...1.0)
-                            .accessibilityLabel("Blend Strength")
-                            .accessibilityValue(String(format: "%.2f", settings.strength))
-                            .accessibilityHint("Adjust the blend strength from 0 to 1")
-                            .accessibilityIdentifier(UIElementID.Warp.strengthSlider)
-                    }
+                        .accessibilityLabel("Blend Mode Selection")
+                        .accessibilityHint("Choose how to blend the warped face with the background")
+                        .accessibilityIdentifier(UIElementID.Warp.blendModePicker)
 
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text("Feather")
-                            Spacer()
-                            Text(String(format: "%.0f px", settings.edgeFeather))
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Text("Strength")
+                                Spacer()
+                                Text(String(format: "%.2f", settings.strength))
+                            }
+                            Slider(value: $settings.strength, in: 0.0...1.0)
+                                .accessibilityLabel("Blend Strength")
+                                .accessibilityValue(String(format: "%.2f", settings.strength))
+                                .accessibilityHint("Adjust the blend strength from 0 to 1")
+                                .accessibilityIdentifier(UIElementID.Warp.strengthSlider)
                         }
-                        Slider(value: $settings.edgeFeather, in: 0.0...50.0)
-                            .accessibilityLabel("Edge Feather")
-                            .accessibilityValue(String(format: "%.0f pixels", settings.edgeFeather))
-                            .accessibilityHint("Adjust edge feathering from 0 to 50 pixels")
-                            .accessibilityIdentifier(UIElementID.Warp.edgeFeatherSlider)
-                    }
 
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text("Brightness")
-                            Spacer()
-                            Text(String(format: "%+.2f", settings.brightness))
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Text("Feather")
+                                Spacer()
+                                Text(String(format: "%.0f px", settings.edgeFeather))
+                            }
+                            Slider(value: $settings.edgeFeather, in: 0.0...50.0)
+                                .accessibilityLabel("Edge Feather")
+                                .accessibilityValue(String(format: "%.0f pixels", settings.edgeFeather))
+                                .accessibilityHint("Adjust edge feathering from 0 to 50 pixels")
+                                .accessibilityIdentifier(UIElementID.Warp.edgeFeatherSlider)
                         }
-                        Slider(value: $settings.brightness, in: -0.5...0.5)
-                            .accessibilityLabel("Image Brightness")
-                            .accessibilityValue(String(format: "%+.2f", settings.brightness))
-                            .accessibilityHint("Adjust brightness from -0.5 to 0.5")
-                            .accessibilityIdentifier(UIElementID.Warp.brightnessSlider)
-                    }
 
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text("Contrast")
-                            Spacer()
-                            Text(String(format: "%.2f", settings.contrast))
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Text("Brightness")
+                                Spacer()
+                                Text(String(format: "%+.2f", settings.brightness))
+                            }
+                            Slider(value: $settings.brightness, in: -0.5...0.5)
+                                .accessibilityLabel("Image Brightness")
+                                .accessibilityValue(String(format: "%+.2f", settings.brightness))
+                                .accessibilityHint("Adjust brightness from -0.5 to 0.5")
+                                .accessibilityIdentifier(UIElementID.Warp.brightnessSlider)
                         }
-                        Slider(value: $settings.contrast, in: 0.5...1.5)
-                            .accessibilityLabel("Image Contrast")
-                            .accessibilityValue(String(format: "%.2f", settings.contrast))
-                            .accessibilityHint("Adjust contrast from 0.5 to 1.5")
-                            .accessibilityIdentifier(UIElementID.Warp.contrastSlider)
-                    }
 
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text("Temperature")
-                            Spacer()
-                            Text(String(format: "%+.2f", settings.temperature))
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Text("Contrast")
+                                Spacer()
+                                Text(String(format: "%.2f", settings.contrast))
+                            }
+                            Slider(value: $settings.contrast, in: 0.5...1.5)
+                                .accessibilityLabel("Image Contrast")
+                                .accessibilityValue(String(format: "%.2f", settings.contrast))
+                                .accessibilityHint("Adjust contrast from 0.5 to 1.5")
+                                .accessibilityIdentifier(UIElementID.Warp.contrastSlider)
                         }
-                        Slider(value: $settings.temperature, in: -1.0...1.0)
-                            .accessibilityLabel("Color Temperature")
-                            .accessibilityValue(String(format: "%+.2f", settings.temperature))
-                            .accessibilityHint("Adjust color temperature from -1 (cool) to 1 (warm)")
-                            .accessibilityIdentifier(UIElementID.Warp.temperatureSlider)
-                    }
 
-                    Divider()
-
-                    Button {
-                        captureStill()
-                    } label: {
-                        Label("Capture Still", systemImage: "camera")
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .disabled(blendedImage == nil)
-                    .accessibilityLabel("Capture Still Photo")
-                    .accessibilityHint("Save the current blended face image as a photo")
-                    .accessibilityIdentifier(UIElementID.Warp.captureStillButton)
-
-                    Button {
-                        if landmarkDetector.isRecordingVideo {
-                            Task { await landmarkDetector.stopVideoRecording() }
-                        } else {
-                            // Warp-screen recording: the blend loop below feeds
-                            // composed frames via recordFrame.
-                            landmarkDetector.startVideoRecording(source: .warp)
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Text("Temperature")
+                                Spacer()
+                                Text(String(format: "%+.2f", settings.temperature))
+                            }
+                            Slider(value: $settings.temperature, in: -1.0...1.0)
+                                .accessibilityLabel("Color Temperature")
+                                .accessibilityValue(String(format: "%+.2f", settings.temperature))
+                                .accessibilityHint("Adjust color temperature from -1 (cool) to 1 (warm)")
+                                .accessibilityIdentifier(UIElementID.Warp.temperatureSlider)
                         }
-                    } label: {
-                        if landmarkDetector.isRecordingVideo {
-                            Label("Stop Recording", systemImage: "stop.circle.fill")
-                                .foregroundColor(.red)
-                        } else {
-                            Label("Record Video", systemImage: "video.badge.plus")
+
+                        Divider()
+
+                        Button {
+                            captureStill()
+                        } label: {
+                            Label("Capture Still", systemImage: "camera")
                         }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                        .disabled(blendedImage == nil)
+                        .accessibilityLabel("Capture Still Photo")
+                        .accessibilityHint("Save the current blended face image as a photo")
+                        .accessibilityIdentifier(UIElementID.Warp.captureStillButton)
+
+                        Button {
+                            if landmarkDetector.isRecordingVideo {
+                                Task { await landmarkDetector.stopVideoRecording() }
+                            } else {
+                                // Warp-screen recording: the blend loop below feeds
+                                // composed frames via recordFrame.
+                                landmarkDetector.startVideoRecording(source: .warp)
+                            }
+                        } label: {
+                            if landmarkDetector.isRecordingVideo {
+                                Label("Stop Recording", systemImage: "stop.circle.fill")
+                                    .foregroundColor(.red)
+                            } else {
+                                Label("Record Video", systemImage: "video.badge.plus")
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.large)
+                        .accessibilityLabel(landmarkDetector.isRecordingVideo ? "Stop Video Recording" : "Start Video Recording")
+                        .accessibilityHint(landmarkDetector.isRecordingVideo ? "Stop recording video of the warped face" : "Start recording video of the warped face")
+                        .accessibilityIdentifier(UIElementID.Warp.recordVideoButton)
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.large)
-                    .accessibilityLabel(landmarkDetector.isRecordingVideo ? "Stop Video Recording" : "Start Video Recording")
-                    .accessibilityHint(landmarkDetector.isRecordingVideo ? "Stop recording video of the warped face" : "Start recording video of the warped face")
-                    .accessibilityIdentifier(UIElementID.Warp.recordVideoButton)
                 }
                 .padding()
-                .frame(width: 260)
+                .frame(width: BlendPanelDragState.panelWidth)
                 .background(
                     VisualEffectView(material: .hudWindow, blendingMode: .withinWindow)
                         .cornerRadius(16)
                 )
                 .shadow(radius: 10)
-                .offset(panelOffset)
+                .offset(effectiveOffset)
                 .padding()
             }
         }
+        .background(
+            GeometryReader { proxy in
+                Color.clear
+                    .onAppear {
+                        if proxy.size.width > 0 && proxy.size.height > 0 {
+                            containerSize = proxy.size
+                        }
+                    }
+                    .onChange(of: proxy.size) { newSize in
+                        if newSize.width > 0 && newSize.height > 0 {
+                            containerSize = newSize
+                        }
+                    }
+            }
+        )
         .alert(isPresented: $showUploadError) {
             if let error = uploadError {
                 return Alert(title: Text(error.title),

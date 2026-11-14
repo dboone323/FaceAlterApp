@@ -40,6 +40,7 @@ public enum UIElementID {
         public static let toggleMeshButton = "warpScreenToggleMeshButton"
         public static let toggleARButton = "warpScreenToggleARButton"
         public static let toggleSplitButton = "warpScreenToggleSplitButton"
+        public static let collapseButton = "warpScreenCollapseButton"
     }
 
     public enum Viewer3D {
