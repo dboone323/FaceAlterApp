@@ -35,3 +35,6 @@ Thumbs.db
 **/.gemini/
 build-test-deep.done
 xcresult-summary.done
+
+# Agent run evidence — local only
+runs/
