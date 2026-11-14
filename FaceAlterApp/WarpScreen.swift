@@ -508,7 +508,7 @@ struct WarpScreen: View {
                             containerSize = proxy.size
                         }
                     }
-                    .onChange(of: proxy.size) { newSize in
+                    .onChange(of: proxy.size) { _, newSize in
                         if newSize.width > 0 && newSize.height > 0 {
                             containerSize = newSize
                         }
