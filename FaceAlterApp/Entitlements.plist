@@ -2,10 +2,6 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- Hardened Runtime & resource access entitlements for camera capture and
-	     user-selected file open/save panels (NSOpenPanel / NSSavePanel).
-	     ENABLE_APP_SANDBOX is set to NO in both Debug and Release for unsigned
-	     developer builds. -->
 	<key>com.apple.security.device.camera</key>
 	<true/>
 	<key>com.apple.security.files.user-selected.read-write</key>

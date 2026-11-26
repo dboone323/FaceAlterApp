@@ -22,7 +22,7 @@ jobs:
       uses: actions/checkout@v4
 
     - name: Select Xcode 27
-      run: sudo xcode-select -s /Applications/Xcode-beta.app || true
+      run: sudo xcode-select -s /Applications/Xcode.app || true
 
     - name: Check Xcode version
       run: xcodebuild -version
@@ -52,7 +52,7 @@ jobs:
       uses: actions/checkout@v4
 
     - name: Select Xcode 27
-      run: sudo xcode-select -s /Applications/Xcode-beta.app || true
+      run: sudo xcode-select -s /Applications/Xcode.app || true
 
     # Runs the SAME gate developers run locally: build, then the unit and UI
     # test targets with coverage instrumentation, then the coverage floor.

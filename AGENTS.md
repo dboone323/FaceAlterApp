@@ -135,6 +135,12 @@ Runs that take minutes (gates, builds, deploys) are never watched on a timer.
   Never enable usage-based billing or click "Add Credits".
 - Stay inside the task's scope. An out-of-scope find becomes an issue, not
   extra work in the current PR.
+- Safe read-only commands: `git --no-pager status`, `git --no-pager diff`,
+  `git --no-pager log -n 20`, and `DEVELOPER_DIR=/Library/Developer/CommandLineTools gitleaks git --redact`
+  are allowed without extra approval.
+- HQ task-bridge handoff: preserve `Task ID` (`SETUP-026`), `Owner/Agent`,
+  `Status`, `Dependency`, `Evidence`, and `Next Action` in local work notes
+  and the HQ Task and Approval Queues log.
 
 ## Current state pointers (update as these close)
 
@@ -157,3 +163,9 @@ Runs that take minutes (gates, builds, deploys) are never watched on a timer.
 
 Task briefs follow `docs/agent/task-template.md`; failure handling and the
 report format live in `docs/agent/failure-handling.md`.
+
+## Economy Mode
+
+- Default to changed-file, checkpointed work; use the AI Workforce incremental audit tool for audit evidence and state its incomplete coverage.
+- Prefer shell/Python; local model work is optional, sequential, and capped at 16,384 context where supported. Stop after two failed attempts.
+- Balanced permits one targeted validation. Deep, historical, or cross-repository audits require Daniel's explicit approval before starting.
