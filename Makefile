@@ -15,10 +15,19 @@ DERIVED_DATA := build/DerivedData
 # run — 7 days. Runs/ reports that back a merge decision are kept 30 days.
 RUNS_DIR := $(CURDIR)/runs
 
+# On CI (GitHub Actions sets CI=true), no Apple Development signing certificate
+# is installed in the runner keychain; fall back to ad-hoc signing so builds
+# and XCUITests run without a team certificate while preserving local signing.
+ifdef CI
+XCODE_SIGN_FLAGS := CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM=""
+else
+XCODE_SIGN_FLAGS :=
+endif
+
 .PHONY: build test ci clean coverage test-deep test-ui xcresult-summary lint format stress-test retention
 build: retention
 	xcodebuild -scheme $(SCHEME) -configuration $(CONFIG) \
-	  -destination '$(DESTINATION)' -derivedDataPath $(DERIVED_DATA) build
+	  -destination '$(DESTINATION)' -derivedDataPath $(DERIVED_DATA) $(XCODE_SIGN_FLAGS) build
 
 # Runs the full suite with coverage instrumentation and writes a result bundle
 # that `make coverage` inspects.
@@ -26,7 +35,7 @@ test: retention
 	rm -rf $(RESULT)
 	xcodebuild -scheme $(SCHEME) -configuration $(CONFIG) \
 	  -destination '$(DESTINATION)' -derivedDataPath $(DERIVED_DATA) -enableCodeCoverage YES \
-	  -resultBundlePath $(RESULT) test
+	  -resultBundlePath $(RESULT) $(XCODE_SIGN_FLAGS) test
 	@./Tools/scripts/xcresult-report.sh $(RESULT) --prune
 
 # Unit test runner using Xcode test plan and modern xcresults
@@ -34,7 +43,7 @@ test-deep: retention
 	@mkdir -p build
 	@rm -rf build/FaceAlterApp-UnitTests.xcresult
 	xcodebuild test -project FaceAlterApp.xcodeproj -scheme $(SCHEME) -testPlan FaceAlterApp-UnitTests \
-	  -destination '$(DESTINATION)' -derivedDataPath $(DERIVED_DATA) -resultBundlePath build/FaceAlterApp-UnitTests.xcresult
+	  -destination '$(DESTINATION)' -derivedDataPath $(DERIVED_DATA) -resultBundlePath build/FaceAlterApp-UnitTests.xcresult $(XCODE_SIGN_FLAGS)
 	@./Tools/scripts/xcresult-report.sh build/FaceAlterApp-UnitTests.xcresult --prune
 
 # Comprehensive UI test runner
@@ -42,7 +51,7 @@ test-ui: retention
 	@mkdir -p build
 	@rm -rf build/FaceAlterApp-UITests.xcresult
 	xcodebuild test -project FaceAlterApp.xcodeproj -scheme $(SCHEME) -testPlan FaceAlterApp-UITests \
-	  -destination '$(DESTINATION)' -derivedDataPath $(DERIVED_DATA) -resultBundlePath build/FaceAlterApp-UITests.xcresult
+	  -destination '$(DESTINATION)' -derivedDataPath $(DERIVED_DATA) -resultBundlePath build/FaceAlterApp-UITests.xcresult $(XCODE_SIGN_FLAGS)
 	@./Tools/scripts/xcresult-report.sh build/FaceAlterApp-UITests.xcresult --prune
 
 # ThreadSanitizer unit stress test runner
@@ -50,7 +59,7 @@ stress-test: retention
 	@mkdir -p build
 	@rm -rf build/FaceAlterApp-StressTests.xcresult
 	xcodebuild test -scheme FaceAlterApp -testPlan FaceAlterApp-UnitTests \
-	  -destination 'platform=macOS' -derivedDataPath ./build/DerivedData -resultBundlePath build/FaceAlterApp-StressTests.xcresult -enableThreadSanitizer YES
+	  -destination 'platform=macOS' -derivedDataPath ./build/DerivedData -resultBundlePath build/FaceAlterApp-StressTests.xcresult -enableThreadSanitizer YES $(XCODE_SIGN_FLAGS)
 
 # Static analysis via SwiftLint
 lint:
