@@ -12,7 +12,7 @@ Per-tool shim files point here; if a shim and this file disagree, this file wins
   `FaceLandmarkDetector` (landmarks + person segmentation),
   `FaceTrackingSession` (object tracking), `FaceWarpCompositor` /
   `WarpPipeline` (TPS warp), `FilterPipeline` (Core Image).
-- Local repo: /Users/danielstevens/Developer/FaceAlterApp ·
+- Local repo: /Users/danielstevens/AI-Workspace/repos/FaceAlterApp ·
   GitHub: dboone323/FaceAlterApp (private).
 
 ## The loop (how all work moves)
@@ -23,7 +23,7 @@ Per-tool shim files point here; if a shim and this file disagree, this file wins
    same PR with later commits.
 2. **Test** — the canonical gate is `make ci` (SwiftLint, build, full test
    suite, coverage). It is the whole definition of "tests pass" in this repo.
-   Current baseline: 205 tests (185 unit + 20 UI), coverage gate >= 88%,
+   Current baseline: 213 tests (193 unit + 20 UI), coverage gate >= 88%,
    zero Swift compiler warnings.
 3. **Issue** — a gate failure, error, or out-of-scope problem becomes a GitHub
    issue (rules below) instead of a chat message that gets lost.
@@ -144,12 +144,11 @@ Runs that take minutes (gates, builds, deploys) are never watched on a timer.
 
 ## Current state pointers (update as these close)
 
-- GitHub Actions cannot execute on this account, so the local `make ci`
-  gate IS the CI. If Actions returns, re-check this section.
+- GitHub Actions runs `Build & Test` (`.github/workflows/build-test.yml`) on
+  `xcode-27` for pushes and PRs targeting `main`/`develop`, mirroring `make ci`.
 - Main head at adoption: `6651e063` (PR #4 warning cleanup, merged
   2026-11-03); this config merged in PR #9 (`c1dcfe2c`). Open queue:
-  #5 (ingest gate — needs Daniel's decision); #7 (loop adoption) closes
-  with the first full cycle run under these rules.
+  #20 (live warp frame rate), #24 (warp overlay misplaced), #25 (Blend Settings panel drag).
 
 ## How each tool loads these rules
 

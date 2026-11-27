@@ -13,7 +13,7 @@ DERIVED_DATA := build/DerivedData
 # Retention (issue #26): rinse-and-repeat artifacts (DerivedData, per-test
 # xcresults, runs/ raw logs and drop files) are pruned by age on every gate
 # run — 7 days. Runs/ reports that back a merge decision are kept 30 days.
-RUNS_DIR := $(HOME)/Developer/FaceAlterApp/runs
+RUNS_DIR := $(CURDIR)/runs
 
 .PHONY: build test ci clean coverage test-deep test-ui xcresult-summary lint format stress-test retention
 build: retention
