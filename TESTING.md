@@ -3,10 +3,10 @@
 ## Overview
 
 FaceAlterApp ships with two dedicated Xcode test targets and test plans targeting macOS 27 / Swift 6.4:
-- **`FaceAlterAppTests`** (`FaceAlterApp-UnitTests.xctestplan`): **185 real functional unit and integration tests** across 22 test files (0 mocks, 0 stubs). Achieves **88.63%** line coverage on `FaceAlterApp.app` from unit tests alone (above the `88.0%` `COVERAGE_MIN` gate).
+- **`FaceAlterAppTests`** (`FaceAlterApp-UnitTests.xctestplan`): **193 real functional unit and integration tests** across 25 test files (0 mocks, 0 stubs). Achieves **88.63%** line coverage on `FaceAlterApp.app` from unit tests alone (above the `88.0%` `COVERAGE_MIN` gate).
 - **`FaceAlterAppUITests`** (`FaceAlterApp-UITests.xctestplan`): **20 end-to-end XCUITest tests** across 3 UI test suites verifying main camera controls, preset selection, 3D viewer navigation, before/after split comparison, overlay toggles, and live warp telemetry.
 
-**Total Test Count**: **205 tests** (185 unit tests + 20 UI tests).
+**Total Test Count**: **213 tests** (193 unit tests + 20 UI tests).
 
 ---
 
@@ -21,7 +21,7 @@ make lint
 # Build the app in Debug configuration
 make build
 
-# Run the unit test plan (185 tests, FACEALTER_TEST_MODE=1)
+# Run the unit test plan (193 tests, FACEALTER_TEST_MODE=1)
 make test-deep
 
 # Run the UI test plan (20 XCUITest cases, FACEALTER_UI_TEST=1)

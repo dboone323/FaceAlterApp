@@ -1,7 +1,7 @@
 # Workflow: FaceAlterApp Build Verification
 
 Trigger: manual or on git push to main
-Scope: `/Users/danielstevens/Developer/FaceAlterApp`
+Scope: `/Users/danielstevens/AI-Workspace/repos/FaceAlterApp`
 
 Steps:
 1. `make lint`

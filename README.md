@@ -35,7 +35,7 @@ make format
 # Build Debug configuration
 make build
 
-# Run Unit Test Plan (185 unit tests, 88.63% app line coverage)
+# Run Unit Test Plan (193 unit tests)
 make test-deep
 
 # Run UI Test Plan (20 XCUITest cases)
@@ -102,7 +102,7 @@ FaceAlterApp/
 
 ## Testing & Verification
 
-See [TESTING.md](TESTING.md) for full details on the **205 automated tests** (**185 unit tests** in `FaceAlterAppTests` + **20 UI tests** in `FaceAlterAppUITests`) and coverage reporting (**88.63%** unit-only line coverage).
+See [TESTING.md](TESTING.md) for full details on the **213 automated tests** (**193 unit tests** in `FaceAlterAppTests` + **20 UI tests** in `FaceAlterAppUITests`) and coverage reporting (**>= 88.0%** full-suite line coverage gate).
 
 ---
 
