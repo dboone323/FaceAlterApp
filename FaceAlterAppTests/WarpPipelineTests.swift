@@ -123,6 +123,14 @@ final class WarpPipelineTests: XCTestCase {
             ),
             outputSize: CGSize(width: 64, height: 64)
         )
+
+        // Warm-up before the timer: the first warp in the process pays cold
+        // Metal setup (device/pipeline creation, shader compilation) that is
+        // not representative of steady-state warp cost. Discarding the result
+        // leaves the measured warp identical to before, so the bound still
+        // measures only the warp itself.
+        _ = try? WarpPipeline.run(input)
+
         let start = Date()
         guard let output = try? WarpPipeline.run(input) else {
             throw XCTSkip("WarpPipeline returned nil; Metal path not exercised on this host.")

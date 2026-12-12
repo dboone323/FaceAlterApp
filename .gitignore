@@ -38,3 +38,5 @@ xcresult-summary.done
 
 # Agent run evidence — local only
 runs/
+
+/tasks/
