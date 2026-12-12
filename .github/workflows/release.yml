@@ -14,7 +14,7 @@ jobs:
     runs-on: xcode-27
     steps:
     - name: Checkout code
-      uses: actions/checkout@v4
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
     - name: Extract version
       run: |
@@ -49,7 +49,7 @@ jobs:
     needs: verify
     steps:
     - name: Checkout code
-      uses: actions/checkout@v4
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
     - name: Extract version info
       run: |
@@ -90,7 +90,7 @@ jobs:
         cat release-notes.md
 
     - name: Create GitHub Release
-      uses: softprops/action-gh-release@v1
+      uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844
       with:
         body_path: release-notes.md
         draft: false
