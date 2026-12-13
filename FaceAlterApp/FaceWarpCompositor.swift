@@ -26,10 +26,20 @@ enum FaceWarpCompositor {
 
     private static var smoothing = SmoothingState()
 
+    /// Throttle state for the once-per-second warp telemetry log (issue #20
+    /// frame-rate measurement). The compositor already computes per-frame
+    /// render duration and fps for the HUD badge; the log line emits those
+    /// same values to the unified log so a live run can be measured from a
+    /// `log stream` capture instead of by eye.
+    private static var lastTelemetryLogTime: Double = 0
+    private static var lastPoseDescription = "none"
+
     /// Clears all cross-frame smoothing state. Call between independent frame
     /// streams (and from test `setUp`) so no temporal state leaks across them.
     static func resetSmoothingState() {
         smoothing = SmoothingState()
+        lastTelemetryLogTime = 0
+        lastPoseDescription = "none"
     }
     /// Full-frame face swap. The reference face is warped (TPS, reference
     /// landmarks -> live landmarks) at the LIVE frame resolution, then blended
@@ -230,6 +240,8 @@ enum FaceWarpCompositor {
                                               textureCacheKey: textureKey)
         }
 
+        let perspectiveProducedOverlay = overlayImage != nil
+
         if overlayImage == nil {
             // FALLBACK: warp reference -> live geometry at full live-frame resolution.
             let input = WarpPipeline.Input(referenceImage: relitRef,
@@ -334,6 +346,25 @@ enum FaceWarpCompositor {
             fps: elapsed > 0 ? min(60.0, 1000.0 / elapsed) : 0.0
         )
 
+        // Issue #20 measurement: emit the frame timing this method already
+        // computes (renderDurationMs / fps above) to the unified log,
+        // throttled to 1 Hz so a live `log stream` capture shows the real
+        // warp frame rate without flooding the log at frame rate.
+        let logNow = CACurrentMediaTime()
+        if logNow - lastTelemetryLogTime >= 1.0 {
+            lastTelemetryLogTime = logNow
+            // Notice level + public privacy: debug-level lines are not
+            // reliably recorded by `log stream` captures, and interpolated
+            // values are redacted unless marked public — either one would
+            // silently zero out the measurement this line exists for.
+            let telemetryLine = String(
+                format: "warp telemetry: renderMs=%.1f fps=%.1f pts=%d",
+                telemetry.renderDurationMs, telemetry.fps, telemetry.controlPointCount)
+                + " path=\(perspectiveProducedOverlay ? "perspective" : "tps-fallback")"
+                + " pose=\(lastPoseDescription)"
+            AppLogger.warping.notice("\(telemetryLine, privacy: .public)")
+        }
+
         return (filtered, telemetry)
     }
 
@@ -367,13 +398,13 @@ enum FaceWarpCompositor {
             return CGPoint(x: imgX, y: h - imgYBottom) // flip to top-left
         }
 
-        guard let leftEye = center(lm.leftEye),
-              let rightEye = center(lm.rightEye),
+        guard let eyeA = center(lm.leftEye),
+              let eyeB = center(lm.rightEye),
               let nose = center(lm.nose),
               let outerLips = lm.outerLips?.normalizedPoints, outerLips.count >= 6 else {
             return nil
         }
-        // Mouth corners = leftmost / rightmost outer-lip points.
+        // Mouth corners = leftmost / rightmost outer-lip points in image space.
         let lipsImg = outerLips.map { p -> CGPoint in
             let x = (b.minX + p.x * b.width) * w
             let yB = (b.minY + p.y * b.height) * h
@@ -382,11 +413,20 @@ enum FaceWarpCompositor {
         guard let mouthLeft = lipsImg.min(by: { $0.x < $1.x }),
               let mouthRight = lipsImg.max(by: { $0.x < $1.x }) else { return nil }
 
+        // Correspondence convention (issue #24): Face3DFitter's canonical
+        // anchors are IMAGE-space (anchor 0 projects to the image left, anchor 1
+        // to the image right). Rather than assuming a hardcoded anatomical-vs-
+        // image-space convention that can flip between mirrored live frames and
+        // unmirrored photo fixtures, derive imageLeftEye / imageRightEye by image
+        // x-coordinate (matching mouthLeft / mouthRight). This guarantees eye and
+        // mouth anchors remain uncrossed in all camera and image orientations.
+        let (imageLeftEye, imageRightEye) = eyeA.x < eyeB.x ? (eyeA, eyeB) : (eyeB, eyeA)
+
         // --- Temporal coherence: EMA-smooth the 5 anchor points across frames so
         // the fitted pose (and thus the rendered mesh) tracks the head smoothly
         // instead of jittering frame-to-frame. Reset when the frame size changes
         // so anchors from a different resolution can't leak in. ---
-        let rawAnchors = [leftEye, rightEye, nose, mouthLeft, mouthRight]
+        let rawAnchors = [imageLeftEye, imageRightEye, nose, mouthLeft, mouthRight]
         let a: CGFloat = 0.4
         let observed: [CGPoint]
         if let prev = Self.smoothing.anchors, prev.count == rawAnchors.count,
@@ -407,6 +447,11 @@ enum FaceWarpCompositor {
                               mouthLeft: mouthLeft, mouthRight: mouthRight)
 
         guard let pose = Face3DFitter.fit(observed: observed, size: liveSize) else { return nil }
+
+        // Issue #24 diagnosis: stash the solved pose so the 1 Hz telemetry
+        // line (and its diagnostic file drop) shows what the fitter solved.
+        lastPoseDescription = String(format: "tx=%.3f ty=%.3f scale=%.3f yaw=%.2f pitch=%.2f roll=%.2f",
+                                     pose.tx, pose.ty, pose.scale, pose.yaw, pose.pitch, pose.roll)
 
         // Reference face rect: use the DETECTED reference face rect (from the
         // store) when supplied so the mesh UVs sample the actual face pixels;

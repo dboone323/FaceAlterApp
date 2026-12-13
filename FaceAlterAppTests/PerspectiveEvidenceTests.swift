@@ -13,6 +13,11 @@ import simd
 @MainActor
 final class PerspectiveEvidenceTests: XCTestCase {
 
+    override func setUp() {
+        super.setUp()
+        FaceWarpCompositor.resetSmoothingState()
+    }
+
     func testPerspectiveOverlayPaintsSubstantialArea() throws {
         guard let refCG = TestFactory.realFaceCGImage(),
               let liveCG = TestFactory.realExpressiveFaceCGImage() else {

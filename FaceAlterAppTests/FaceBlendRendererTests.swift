@@ -6,9 +6,15 @@ import Vision
 
 /// Real tests for the Core Image face-blend renderer. Every blend mode runs the
 /// actual CIFilter graph against real base/overlay bitmaps.
+@MainActor
 final class FaceBlendRendererTests: XCTestCase {
 
     private let faceRect = CGRect(x: 16, y: 16, width: 32, height: 32)
+
+    override func setUp() {
+        super.setUp()
+        FaceWarpCompositor.resetSmoothingState()
+    }
 
     func testBlendProducesImageForEveryMode() {
         let base = TestFactory.image(width: 64, height: 64, color: .darkGray)
