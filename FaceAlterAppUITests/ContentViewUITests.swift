@@ -67,6 +67,8 @@ final class ContentViewUITests: XCTestCase {
 
     func testPresetStripPresenceAndSelection() {
         UITestActivity.step("Inspect Face Presets shelf and select Alien preset") { _ in
+            waitForReferenceDetection()
+
             let presetStrip = app.descendants(matching: .any)[UIElementID.Main.presetStrip]
             XCTAssertTrue(presetStrip.waitForExistence(timeout: 10), "Face Presets shelf must exist on ContentView")
 
